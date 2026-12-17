@@ -1,0 +1,601 @@
+"use client";
+
+// Liana's side of Vour: approve visitors, watch live tours, read feedback,
+// and edit tours and safety settings. Styled like the deck's backend slides.
+
+import { useCallback, useEffect, useState } from "react";
+import QRCode from "qrcode";
+import type { CardStep, IconName, Tour, TourStep, Visit } from "@/lib/types";
+import { Icon, ICON_NAMES } from "./Icon";
+import { Wordmark } from "./Logo";
+
+type AgentVisit = Omit<Visit, "codeHash" | "visitorToken"> & { where: string | null };
+
+type View =
+  | { name: "home" }
+  | { name: "request"; id: string }
+  | { name: "activity" }
+  | { name: "tours" }
+  | { name: "tour"; id: string }
+  | { name: "edit"; id: string }
+  | { name: "create" };
+
+const LIVE = ["approved", "touring"];
+
+function fmtTime(iso: string | null) {
+  return iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+}
+function fmtWhen(iso: string) {
+  const d = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date(today.getTime() - 86400_000);
+  const time = fmtTime(iso);
+  if (d.toDateString() === today.toDateString()) return `Today ${time}`;
+  if (d.toDateString() === yesterday.toDateString()) return `Yesterday ${time}`;
+  return `${d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })} ${time}`;
+}
+function initials(name: string) {
+  return name.split(/\s+/).filter(Boolean).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
+}
+
+export function AgentApp({ baseUrl }: { baseUrl: string }) {
+  const [view, setView] = useState<View>({ name: "home" });
+  const [tours, setTours] = useState<Tour[]>([]);
+  const [visits, setVisits] = useState<AgentVisit[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+
+  const refresh = useCallback(async () => {
+    const res = await fetch("/api/agent/overview", { cache: "no-store" });
+    if (res.status === 401) {
+      window.location.href = "/agent/login";
+      return;
+    }
+    const data = await res.json();
+    setTours(data.tours ?? []);
+    setVisits(data.visits ?? []);
+    setLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    refresh();
+    const id = setInterval(refresh, 5000);
+    return () => clearInterval(id);
+  }, [refresh]);
+
+  const go = (v: View) => {
+    setError(null);
+    setView(v);
+    window.scrollTo(0, 0);
+  };
+
+  async function act(id: string, action: "approve" | "decline" | "end") {
+    setError(null);
+    const res = await fetch(`/api/agent/visits/${id}/${action}`, { method: "POST" });
+    if (!res.ok) setError((await res.json().catch(() => ({}))).error || "That didn't work.");
+    await refresh();
+  }
+
+  async function saveTour(t: Tour, isNew = false): Promise<Tour | null> {
+    setError(null);
+    const res = await fetch(isNew ? "/api/agent/tours" : `/api/agent/tours/${t.id}`, {
+      method: isNew ? "POST" : "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(t),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(data.error || "Couldn't save.");
+      return null;
+    }
+    await refresh();
+    return data.tour;
+  }
+
+  async function logout() {
+    await fetch("/api/agent/logout", { method: "POST" });
+    window.location.href = "/agent/login";
+  }
+
+  const pending = visits.filter((v) => v.status === "pending");
+  const live = visits.filter((v) => LIVE.includes(v.status));
+  const helpNeeded = live.filter((v) => v.helpRequestedAt);
+  const tourOf = (id: string) => tours.find((t) => t.id === id);
+  const agentName = tours[0]?.agentName ?? "Agent";
+  const errBox = error ? <p role="alert" style={{ color: "#9b1c00", fontWeight: 700, margin: 0 }}>{error}</p> : null;
+
+  return (
+    <main className="phone agent">
+      <header className="top">
+        <div className="avatar" aria-hidden="true">{initials(agentName)}</div>
+        <button onClick={() => go({ name: "home" })} style={{ background: "none", border: 0, cursor: "pointer" }} aria-label="Home">
+          <Wordmark size={22} color="var(--clay)" />
+        </button>
+        <button onClick={logout} className="back" style={{ color: "#1b1b1b", fontSize: 13 }}>Log out</button>
+      </header>
+
+      {view.name === "home" && (
+        <div className="page" style={{ gap: 16, paddingTop: 12 }}>
+          {helpNeeded.map((v) => (
+            <button key={`h${v.id}`} className="alert-row" onClick={() => go({ name: "activity" })} style={{ background: "var(--tomato)", color: "#fff" }}>
+              <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: "50%", background: "#fff", flexShrink: 0 }} />
+              <span style={{ flex: 1 }}>
+                <b style={{ fontSize: 15, display: "block" }}>{v.name} asked for help</b>
+                <span style={{ fontSize: 13 }}>{fmtTime(v.helpRequestedAt)} · {v.phone}</span>
+              </span>
+              <b>View</b>
+            </button>
+          ))}
+          {pending.map((v) => (
+            <button key={v.id} className="alert-row" onClick={() => go({ name: "request", id: v.id })} style={{ background: "var(--forest)", color: "var(--cream)" }}>
+              <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: "50%", background: "var(--sun)", flexShrink: 0 }} />
+              <span style={{ flex: 1 }}>
+                <b style={{ fontSize: 15, display: "block" }}>Entry request: {v.name}</b>
+                <span style={{ fontSize: 13 }}>{tourOf(v.tourId)?.address} · phone verified</span>
+              </span>
+              <b>Review</b>
+            </button>
+          ))}
+          {live.map((v) => (
+            <button key={v.id} className="alert-row" onClick={() => go({ name: "activity" })} style={{ background: "var(--teal)", color: "#06302c" }}>
+              <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: "50%", background: "#06302c", flexShrink: 0 }} />
+              <span style={{ flex: 1 }}>
+                <b style={{ fontSize: 15, display: "block" }}>{v.name} {v.status === "touring" ? "is touring now" : "is approved"}</b>
+                <span style={{ fontSize: 13 }}>{v.where ?? "Heading in"} · window ends {fmtTime(v.windowEndsAt)}</span>
+              </span>
+              <b>View</b>
+            </button>
+          ))}
+          <h1 className="h" style={{ fontSize: 38, lineHeight: 1, textAlign: "center", fontStyle: "italic", margin: "28px 0 18px" }}>
+            Welcome to your tour manager!
+          </h1>
+          <button className="ob" onClick={() => go({ name: "create" })}>CREATE TOUR</button>
+          <button className="ob" onClick={() => go({ name: "tours" })}>MANAGE TOURS</button>
+          <button className="ob" onClick={() => go({ name: "activity" })}>VIEW ACTIVITY</button>
+          {!loaded && <p className="sm" style={{ textAlign: "center" }}>Loading...</p>}
+          <p className="sm" style={{ textAlign: "center" }}>New requests appear here by themselves.</p>
+        </div>
+      )}
+
+      {view.name === "request" && (() => {
+        const v = visits.find((x) => x.id === view.id);
+        if (!v) return <Missing onBack={() => go({ name: "home" })} />;
+        const t = tourOf(v.tourId);
+        const past = visits.filter((x) => x.phone === v.phone && x.id !== v.id && x.status === "checked_out").length;
+        return (
+          <div className="page" style={{ gap: 14 }}>
+            <button className="back" onClick={() => go({ name: "home" })}>&lt;- Back</button>
+            <h1 className="h" style={{ fontSize: 34, lineHeight: 1 }}>Entry request</h1>
+            <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div className="h" style={{ fontSize: 22 }}>{v.name}</div>
+              <div className="row"><span>Phone</span><b>{v.phone}</b></div>
+              <div className="row"><span>Verified</span><b>{v.events.some((e) => e.text.startsWith("Phone verified")) ? "Yes, by text code" : "Not required"}</b></div>
+              <div className="row"><span>Email</span><b style={{ wordBreak: "break-all", textAlign: "right" }}>{v.email}</b></div>
+              <div className="row"><span>Visitor type</span><b>{v.visitorType === "realtor" ? "Realtor" : "Potential buyer"}</b></div>
+              <div className="row"><span>Past Vour tours</span><b>{past ? `${past}, no issues` : "First visit"}</b></div>
+            </div>
+            <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <b>{t?.address}</b>
+              <div className="sm">Requested {fmtTime(v.createdAt)} · {t?.windowMinutes}-minute window · access closes at check-out</div>
+            </div>
+            {errBox}
+            {v.status === "pending" ? (
+              <>
+                <button className="ob forest" onClick={async () => { await act(v.id, "approve"); go({ name: "activity" }); }}>APPROVE AND SEND CODE</button>
+                <button className="ob ghost" onClick={async () => { await act(v.id, "decline"); go({ name: "home" }); }}>DECLINE</button>
+              </>
+            ) : (
+              <p className="sm">This request is now: {v.status.replace("_", " ")}.</p>
+            )}
+          </div>
+        );
+      })()}
+
+      {view.name === "activity" && (
+        <div className="page">
+          <button className="back" onClick={() => go({ name: "home" })}>&lt;- Back</button>
+          <h1 className="h" style={{ fontSize: 34, lineHeight: 1 }}>Activity</h1>
+          {errBox}
+          {live.map((v) => (
+            <div key={v.id} className="panel" style={{ background: "var(--teal)", color: "#06302c", display: "flex", flexDirection: "column", gap: 8 }}>
+              <div className="row"><b style={{ fontSize: 16 }}>Live: {v.name}</b><span style={{ fontSize: 13, fontWeight: 700 }}>ends {fmtTime(v.windowEndsAt)}</span></div>
+              <div className="sm" style={{ color: "#06302c" }}>{tourOf(v.tourId)?.address}{v.where ? ` · ${v.where}` : ""}</div>
+              <ol style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 4, fontSize: 14 }}>
+                {v.events.map((e, i) => <li key={i}>{fmtTime(e.at)} {e.text}</li>)}
+              </ol>
+              <div style={{ display: "flex", gap: 8 }}>
+                <a href={`sms:${v.phone}`} style={{ flex: 1, minHeight: 44, borderRadius: 12, border: "2px solid #06302c", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 14, textDecoration: "none" }}>
+                  Text {v.name.split(" ")[0]}
+                </a>
+                <button onClick={() => act(v.id, "end")} style={{ flex: 1, minHeight: 44, borderRadius: 12, border: 0, background: "#06302c", color: "#fff", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>
+                  End tour
+                </button>
+              </div>
+            </div>
+          ))}
+          <h2 className="h" style={{ fontSize: 20, marginTop: 6 }}>Recent visits</h2>
+          {visits.filter((v) => !LIVE.includes(v.status) && v.status !== "verifying").map((v) => <VisitCard key={v.id} v={v} address={tourOf(v.tourId)?.address} />)}
+          {visits.length === 0 && loaded && <p className="sm">No visits yet.</p>}
+        </div>
+      )}
+
+      {view.name === "tours" && (
+        <div className="page">
+          <button className="back" onClick={() => go({ name: "home" })}>&lt;- Back</button>
+          <h1 className="h" style={{ fontSize: 34, lineHeight: 1 }}>Your tours</h1>
+          {tours.map((t) => {
+            const count = visits.filter((v) => v.tourId === t.id && v.status === "checked_out").length;
+            return (
+              <button key={t.id} className="panel row" onClick={() => go({ name: "tour", id: t.id })}
+                style={{ border: 0, cursor: "pointer", textAlign: "left", font: "inherit", color: "inherit" }}>
+                <span><b>{t.address}</b><span className="sm" style={{ display: "block" }}>{t.steps.length} cards · {count} completed visits</span></span>
+                <span className="tag" style={{ background: t.active ? "var(--forest)" : "#8a8270" }}>{t.active ? "Open" : "Paused"}</span>
+              </button>
+            );
+          })}
+          <button className="ob" onClick={() => go({ name: "create" })}>CREATE TOUR</button>
+        </div>
+      )}
+
+      {view.name === "tour" && (() => {
+        const t = tourOf(view.id);
+        if (!t) return <Missing onBack={() => go({ name: "tours" })} />;
+        return <TourDetail key={t.id} tour={t} baseUrl={baseUrl} visitCount={visits.filter((v) => v.tourId === t.id).length}
+          onBack={() => go({ name: "tours" })} onEdit={() => go({ name: "edit", id: t.id })} onSave={saveTour} error={errBox} />;
+      })()}
+
+      {view.name === "edit" && (() => {
+        const t = tourOf(view.id);
+        if (!t) return <Missing onBack={() => go({ name: "tours" })} />;
+        return <TourEditor key={t.id} tour={t} onBack={() => go({ name: "tour", id: t.id })} error={errBox}
+          onSave={async (next) => { if (await saveTour(next)) go({ name: "tour", id: t.id }); }} />;
+      })()}
+
+      {view.name === "create" && (
+        <CreateTour agentName={agentName} agentPhone={tours[0]?.agentPhone ?? ""} brokerage={tours[0]?.brokerage ?? ""}
+          onBack={() => go({ name: "home" })} error={errBox}
+          onCreate={async (t) => { const saved = await saveTour(t, true); if (saved) go({ name: "edit", id: saved.id }); }} />
+      )}
+    </main>
+  );
+}
+
+function Missing({ onBack }: { onBack: () => void }) {
+  return (
+    <div className="page">
+      <button className="back" onClick={onBack}>&lt;- Back</button>
+      <p>That item is no longer here.</p>
+    </div>
+  );
+}
+
+function VisitCard({ v, address }: { v: AgentVisit; address?: string }) {
+  const f = v.feedback;
+  const tag =
+    v.status === "declined" ? ["Declined", "#8a8270"]
+    : v.status === "ended" ? ["You ended it", "#6b3a9b"]
+    : v.status === "expired" ? ["No check-out", "#9b1c00"]
+    : f?.wantsFollowUp ? ["Wants follow-up", "var(--clay)"]
+    : f?.hasRealtor ? ["Has a realtor", "var(--forest)"]
+    : ["Checked out OK", "var(--blue)"];
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <div className="row"><b>{v.name}</b><span className="sm">{fmtWhen(v.createdAt)}</span></div>
+      <div className="row">
+        <span className="sm">{f ? `Home ${f.homeRating}/5 · Tour ${f.tourRating}/5` : address}</span>
+        <span className="tag" style={{ background: tag[1] }}>{tag[0]}</span>
+      </div>
+      {f?.standout && <div style={{ fontSize: 14, fontStyle: "italic" }}>&ldquo;{f.standout}&rdquo;</div>}
+      {f && (f.sellerQuestions || f.couldBeBetter) && (
+        <button className="back" onClick={() => setOpen(!open)} style={{ fontSize: 13, minHeight: 32 }}>{open ? "Hide details" : "More feedback"}</button>
+      )}
+      {open && f && (
+        <div style={{ fontSize: 14, display: "flex", flexDirection: "column", gap: 6 }}>
+          {f.sellerQuestions && <div><b>Questions for the seller:</b> {f.sellerQuestions}</div>}
+          {f.couldBeBetter && <div><b>Could be better:</b> {f.couldBeBetter}</div>}
+          <div className="sm">{v.phone}{v.email ? ` · ${v.email}` : ""}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- Tour detail: QR sign, points, safety toggles, settings ----------
+
+function Toggle({ on }: { on: boolean }) {
+  return (
+    <span className="toggle" aria-hidden="true" style={{ background: on ? "var(--forest)" : "#b9b2a0" }}>
+      <span style={{ left: on ? 21 : 3 }} />
+    </span>
+  );
+}
+
+function TourDetail({ tour, baseUrl, visitCount, onBack, onEdit, onSave, error }: {
+  tour: Tour; baseUrl: string; visitCount: number; onBack: () => void; onEdit: () => void;
+  onSave: (t: Tour) => Promise<Tour | null>; error: React.ReactNode;
+}) {
+  const url = `${baseUrl.replace(/\/$/, "")}/t/${tour.id}`;
+  const [qr, setQr] = useState("");
+  const [settings, setSettings] = useState({
+    doorCode: tour.doorCode, windowMinutes: tour.windowMinutes, agentName: tour.agentName, agentPhone: tour.agentPhone, brokerage: tour.brokerage,
+  });
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    QRCode.toString(url, { type: "svg", margin: 1, color: { dark: "#1b1b1b", light: "#ffffff" } }).then(setQr).catch(() => setQr(""));
+  }, [url]);
+
+  const points: { name: string; cards: string[]; color: string }[] = [];
+  for (const s of tour.steps) {
+    if (s.type !== "card") continue;
+    const last = points[points.length - 1];
+    if (last && last.name === s.point) last.cards.push(s.title);
+    else points.push({ name: s.point, cards: [s.title], color: s.bg });
+  }
+
+  const rules: [keyof Tour["rules"], string][] = [
+    ["requirePhoneVerification", "Require phone verification"],
+    ["approveEachVisitor", "Approve each visitor myself"],
+    ["alertOnStartAndCheckout", "Text me at start and check-out"],
+    ["requirePhotoId", "Require photo ID (coming later)"],
+  ];
+
+  function printSign() {
+    const w = window.open("", "_blank");
+    if (!w) return;
+    w.document.write(`<!doctype html><title>Vour sign</title><body style="font-family:sans-serif;text-align:center;padding:40px">
+      <h1 style="font-size:48px;margin:0 0 8px">Tour this home</h1><p style="font-size:22px;margin:0 0 24px">${tour.address.replace(/</g, "&lt;")}</p>
+      <div style="width:360px;margin:0 auto">${qr}</div><p style="font-size:20px">Scan with your phone camera to start your self-guided tour.</p>
+      <p style="font-size:14px;color:#555">${url}</p><script>setTimeout(()=>print(),300)</script></body>`);
+    w.document.close();
+  }
+
+  return (
+    <div className="page">
+      <button className="back" onClick={onBack}>&lt;- Back</button>
+      <h1 className="h" style={{ fontSize: 34, lineHeight: 1 }}>{tour.address}</h1>
+      <div className="sm">Self-guided · {tour.steps.length} cards · {visitCount} visits</div>
+      <button className="panel row" onClick={() => onSave({ ...tour, active: !tour.active })}
+        style={{ border: 0, cursor: "pointer", font: "inherit", color: "inherit", minHeight: 52, textAlign: "left" }} aria-pressed={tour.active}>
+        <span><b>{tour.active ? "Open for tours" : "Paused"}</b><span className="sm" style={{ display: "block" }}>Visitors can only start a tour while this is on.</span></span>
+        <Toggle on={tour.active} />
+      </button>
+      <div className="panel" style={{ display: "flex", gap: 14, alignItems: "center" }}>
+        <div style={{ width: 72, height: 72, flexShrink: 0 }} role="img" aria-label="Tour QR code" dangerouslySetInnerHTML={{ __html: qr }} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <b>Door sign</b>
+          <div className="sm" style={{ wordBreak: "break-all" }}>{url}</div>
+          <div style={{ display: "flex", gap: 12 }}>
+            <button className="back" onClick={printSign} style={{ fontSize: 14 }}>Print sign</button>
+            <a className="back" href={`/t/${tour.id}`} target="_blank" rel="noreferrer" style={{ fontSize: 14, display: "flex", alignItems: "center" }}>Preview</a>
+          </div>
+        </div>
+      </div>
+
+      <div className="row" style={{ marginTop: 4 }}>
+        <h2 className="h" style={{ fontSize: 20 }}>Tour points</h2>
+        <button className="back" onClick={onEdit}>Edit cards</button>
+      </div>
+      {points.map((p, i) => (
+        <div key={i} className="panel row">
+          <div><b>{p.name}</b><div className="sm">{p.cards.join(", ")}</div></div>
+          <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 6, background: p.color, flexShrink: 0 }} />
+        </div>
+      ))}
+      {points.length === 0 && <p className="sm">No cards yet. Tap Edit cards to add some.</p>}
+
+      <h2 className="h" style={{ fontSize: 20, marginTop: 4 }}>Unattended safety</h2>
+      {rules.map(([key, label]) => (
+        <button key={key} className="panel row" aria-pressed={tour.rules[key]}
+          onClick={() => onSave({ ...tour, rules: { ...tour.rules, [key]: !tour.rules[key] } })}
+          style={{ border: 0, cursor: "pointer", font: "400 15px var(--font-lato)", textAlign: "left", minHeight: 52, color: "#1b1b1b" }}>
+          <span>{label}</span>
+          <Toggle on={tour.rules[key]} />
+        </button>
+      ))}
+
+      <h2 className="h" style={{ fontSize: 20, marginTop: 4 }}>Access and contact</h2>
+      <form className="panel" style={{ display: "flex", flexDirection: "column", gap: 8 }}
+        onSubmit={async (e) => { e.preventDefault(); if (await onSave({ ...tour, ...settings })) { setSaved(true); setTimeout(() => setSaved(false), 2000); } }}>
+        <label htmlFor="dc" style={{ fontWeight: 700, fontSize: 14 }}>Door or lockbox code</label>
+        <input id="dc" className="afld" value={settings.doorCode} onChange={(e) => setSettings({ ...settings, doorCode: e.target.value })} />
+        <span className="sm">Only shown to visitors you approve, during their window. Change it on the lock between showings when you can.</span>
+        <label htmlFor="wm" style={{ fontWeight: 700, fontSize: 14 }}>Tour window (minutes)</label>
+        <input id="wm" className="afld" type="number" min={10} max={240} value={settings.windowMinutes}
+          onChange={(e) => setSettings({ ...settings, windowMinutes: Number(e.target.value) })} />
+        <label htmlFor="an" style={{ fontWeight: 700, fontSize: 14 }}>Your name (shown to visitors)</label>
+        <input id="an" className="afld" value={settings.agentName} onChange={(e) => setSettings({ ...settings, agentName: e.target.value })} />
+        <label htmlFor="br" style={{ fontWeight: 700, fontSize: 14 }}>Brokerage</label>
+        <input id="br" className="afld" value={settings.brokerage} onChange={(e) => setSettings({ ...settings, brokerage: e.target.value })} />
+        <label htmlFor="ap" style={{ fontWeight: 700, fontSize: 14 }}>Your mobile for alerts (not shown to visitors)</label>
+        <input id="ap" className="afld" type="tel" placeholder="+18015550134" value={settings.agentPhone} onChange={(e) => setSettings({ ...settings, agentPhone: e.target.value })} />
+        {error}
+        <button className="ob forest" type="submit">{saved ? "SAVED" : "SAVE"}</button>
+      </form>
+    </div>
+  );
+}
+
+// ---------- Tour editor ----------
+
+const PALETTE = ["#3B10F0", "#EE9A4A", "#F7C748", "#2EF0F0", "#F21BEA", "#5BD66B", "#58C9C9", "#8E1BEF", "#2EC4B6", "#2A5BF5", "#F2481F", "#D9531E", "#2F4A2B", "#000000", "#EFEBDA", "#FFFFFF"];
+
+function newId() {
+  return `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+}
+
+function Swatches({ label, value, onChange }: { label: string; value: string; onChange: (c: string) => void }) {
+  return (
+    <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+      <legend style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>{label}</legend>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        {PALETTE.map((c) => (
+          <button key={c} type="button" onClick={() => onChange(c)} aria-label={c} aria-pressed={value.toUpperCase() === c}
+            style={{ width: 28, height: 28, borderRadius: 8, background: c, cursor: "pointer", border: value.toUpperCase() === c ? "3px solid #1b1b1b" : "1px solid #b9b2a0" }} />
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function StepEditor({ step, onChange, onRemove, onMove, first, last }: {
+  step: TourStep; onChange: (s: TourStep) => void; onRemove: () => void; onMove: (d: -1 | 1) => void; first: boolean; last: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const summary = step.type === "card" ? `${step.point}: ${step.title}` : step.type === "move" ? `Go: ${step.title}` : `Prompt: ${step.title}`;
+  const sw = step.type === "card" ? step.color : step.bg;
+  return (
+    <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div className="row">
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
+          style={{ display: "flex", gap: 10, alignItems: "center", background: "none", border: 0, cursor: "pointer", font: "inherit", textAlign: "left", flex: 1, minHeight: 44, padding: 0 }}>
+          <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 6, background: sw, border: "1px solid #b9b2a0", flexShrink: 0 }} />
+          <b>{summary}</b>
+        </button>
+        <button type="button" className="back" disabled={first} onClick={() => onMove(-1)} aria-label="Move up" style={{ color: "#1b1b1b", padding: "0 6px" }}>↑</button>
+        <button type="button" className="back" disabled={last} onClick={() => onMove(1)} aria-label="Move down" style={{ color: "#1b1b1b", padding: "0 6px" }}>↓</button>
+      </div>
+      {open && (
+        <>
+          {step.type === "card" && (
+            <>
+              <label style={{ fontWeight: 700, fontSize: 13 }}>Point (room)<input className="afld" value={step.point} onChange={(e) => onChange({ ...step, point: e.target.value })} /></label>
+              <label style={{ fontWeight: 700, fontSize: 13 }}>Card title<input className="afld" value={step.title} onChange={(e) => onChange({ ...step, title: e.target.value })} /></label>
+              <label style={{ fontWeight: 700, fontSize: 13 }}>Fun fact<textarea className="afld" value={step.body} onChange={(e) => onChange({ ...step, body: e.target.value })} /></label>
+              <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+                <legend style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>Icon</legend>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {ICON_NAMES.filter((n) => n !== "stairs").map((n) => (
+                    <button key={n} type="button" onClick={() => onChange({ ...step, icon: n as IconName })} aria-label={n} aria-pressed={step.icon === n}
+                      style={{ width: 44, height: 44, borderRadius: 10, cursor: "pointer", background: step.icon === n ? "var(--forest)" : "#fff", color: step.icon === n ? "#fff" : "#1b1b1b", border: "1px solid #b9b2a0", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                      <Icon name={n as IconName} size={28} />
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+              <Swatches label="Card colour" value={step.color} onChange={(c) => onChange({ ...step, color: c })} />
+              <Swatches label="Card text colour" value={step.ink} onChange={(c) => onChange({ ...step, ink: c })} />
+              <Swatches label="Background" value={step.bg} onChange={(c) => onChange({ ...step, bg: c })} />
+              <CardPreview step={step} />
+            </>
+          )}
+          {step.type === "move" && (
+            <>
+              <label style={{ fontWeight: 700, fontSize: 13 }}>Where to go<input className="afld" value={step.title} onChange={(e) => onChange({ ...step, title: e.target.value })} /></label>
+              <label style={{ fontWeight: 700, fontSize: 13 }}>Question<input className="afld" value={step.question} onChange={(e) => onChange({ ...step, question: e.target.value })} /></label>
+              <Swatches label="Background" value={step.bg} onChange={(c) => onChange({ ...step, bg: c })} />
+            </>
+          )}
+          {step.type === "prompt" && (
+            <>
+              <label style={{ fontWeight: 700, fontSize: 13 }}>Big line<textarea className="afld" value={step.title} onChange={(e) => onChange({ ...step, title: e.target.value })} /></label>
+              <label style={{ fontWeight: 700, fontSize: 13 }}>Second line<textarea className="afld" value={step.subtitle} onChange={(e) => onChange({ ...step, subtitle: e.target.value })} /></label>
+              <Swatches label="Background" value={step.bg} onChange={(c) => onChange({ ...step, bg: c })} />
+            </>
+          )}
+          <button type="button" className="back" onClick={onRemove} style={{ color: "#9b1c00" }}>Remove</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function CardPreview({ step }: { step: CardStep }) {
+  return (
+    <div style={{ background: step.bg, borderRadius: 14, padding: 16, display: "flex", justifyContent: "center" }}>
+      <div style={{ width: 170, aspectRatio: "3 / 4", background: step.color, color: step.ink, borderRadius: 14, padding: 12, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, textAlign: "center" }}>
+        <Icon name={step.icon} size={48} />
+        <div className="h" style={{ fontSize: 16 }}>{step.title}</div>
+        <div style={{ fontSize: 10, lineHeight: 1.3 }}>{step.body}</div>
+      </div>
+    </div>
+  );
+}
+
+const PRESETS: { label: string; icon: IconName; color: string; ink: string; body: string }[] = [
+  { label: "Light fixture", icon: "chandelier", color: "#3B10F0", ink: "#FFFFFF", body: "Look up! Tell visitors what makes this fixture special." },
+  { label: "Smart home", icon: "lock", color: "#EE9A4A", ink: "#FFFFFF", body: "Point out the smart locks, cameras or thermostat." },
+  { label: "Natural light", icon: "sun", color: "#F7C748", ink: "#000000", body: "Take a second and notice all of these big windows." },
+  { label: "Flooring", icon: "floor", color: "#2EF0F0", ink: "#000000", body: "What are the floors made of, and when were they installed?" },
+  { label: "Fireplace", icon: "fire", color: "#F21BEA", ink: "#000000", body: "Gas or wood? Tell visitors how it works." },
+  { label: "Kitchen", icon: "kitchen", color: "#5BD66B", ink: "#000000", body: "Call out the appliances, counters or storage." },
+  { label: "Bedroom", icon: "bed", color: "#2A5BF5", ink: "#FFFFFF", body: "Room size, closet space, or the morning light." },
+  { label: "Bathroom", icon: "bath", color: "#58C9C9", ink: "#000000", body: "Recent updates, finishes, or a feature worth noticing." },
+  { label: "Yard", icon: "tree", color: "#2F4A2B", ink: "#FFFFFF", body: "Lot size, trees, sprinklers, or the view." },
+];
+
+function TourEditor({ tour, onBack, onSave, error }: { tour: Tour; onBack: () => void; onSave: (t: Tour) => Promise<void>; error: React.ReactNode }) {
+  const [steps, setSteps] = useState<TourStep[]>(tour.steps);
+  const [busy, setBusy] = useState(false);
+  const lastPoint = [...steps].reverse().find((s) => s.type === "card") as CardStep | undefined;
+
+  const update = (i: number, s: TourStep) => setSteps(steps.map((x, j) => (j === i ? s : x)));
+  const move = (i: number, d: -1 | 1) => {
+    const a = steps.slice();
+    [a[i], a[i + d]] = [a[i + d], a[i]];
+    setSteps(a);
+  };
+  const addCard = (p: (typeof PRESETS)[number]) =>
+    setSteps([...steps, { type: "card", id: newId(), point: lastPoint?.point ?? "Entryway", title: p.label, body: p.body, icon: p.icon, color: p.color, ink: p.ink, bg: lastPoint?.bg ?? "#F7C748" }]);
+
+  return (
+    <div className="page">
+      <button className="back" onClick={onBack}>&lt;- Back</button>
+      <h1 className="h" style={{ fontSize: 34, lineHeight: 1 }}>Edit cards</h1>
+      <p className="sm" style={{ margin: 0 }}>Visitors see these in order. Tap one to edit it. Cards with the same point name are grouped as one room.</p>
+      {steps.map((s, i) => (
+        <StepEditor key={s.id} step={s} first={i === 0} last={i === steps.length - 1}
+          onChange={(n) => update(i, n)} onRemove={() => setSteps(steps.filter((_, j) => j !== i))} onMove={(d) => move(i, d)} />
+      ))}
+      <div style={{ fontWeight: 700, fontSize: 14, marginTop: 6 }}>Add a card</div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
+        {PRESETS.map((p) => (
+          <button key={p.label} type="button" onClick={() => addCard(p)}
+            style={{ minHeight: 64, borderRadius: 14, border: 0, background: p.color, color: p.ink, fontWeight: 700, fontSize: 13, cursor: "pointer", padding: 6 }}>
+            {p.label}
+          </button>
+        ))}
+      </div>
+      <div style={{ display: "flex", gap: 10 }}>
+        <button type="button" className="ob ghost" style={{ fontSize: 14 }}
+          onClick={() => setSteps([...steps, { type: "move", id: newId(), title: "Head upstairs", question: "Did you make it yet?", icon: "stairs", bg: "#58C9C9" }])}>
+          + GO SOMEWHERE
+        </button>
+        <button type="button" className="ob ghost" style={{ fontSize: 14 }}
+          onClick={() => setSteps([...steps, { type: "prompt", id: newId(), title: "Take a moment and look around.", subtitle: "Could you imagine living here?", bg: "#F7C748" }])}>
+          + PROMPT
+        </button>
+      </div>
+      {error}
+      <button className="ob forest" disabled={busy} onClick={async () => { setBusy(true); await onSave({ ...tour, steps }); setBusy(false); }}>
+        {busy ? "SAVING..." : "SAVE CARDS"}
+      </button>
+    </div>
+  );
+}
+
+function CreateTour({ agentName, agentPhone, brokerage, onBack, onCreate, error }: {
+  agentName: string; agentPhone: string; brokerage: string; onBack: () => void; onCreate: (t: Tour) => Promise<void>; error: React.ReactNode;
+}) {
+  const [address, setAddress] = useState("");
+  const [doorCode, setDoorCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <form className="page" onSubmit={async (e) => {
+      e.preventDefault();
+      setBusy(true);
+      await onCreate({ address, doorCode, agentName, agentPhone, brokerage, active: false } as Tour);
+      setBusy(false);
+    }}>
+      <button type="button" className="back" onClick={onBack}>&lt;- Back</button>
+      <h1 className="h" style={{ fontSize: 34, lineHeight: 1 }}>New tour</h1>
+      <label htmlFor="addr" style={{ fontWeight: 700, fontSize: 14 }}>Listing address</label>
+      <input id="addr" className="afld" required placeholder="Street, city" value={address} onChange={(e) => setAddress(e.target.value)} />
+      <label htmlFor="code" style={{ fontWeight: 700, fontSize: 14 }}>Door or lockbox code</label>
+      <input id="code" className="afld" value={doorCode} onChange={(e) => setDoorCode(e.target.value)} />
+      <p className="sm" style={{ margin: 0 }}>Next you&apos;ll add cards. The tour starts paused, so turn it on when it&apos;s ready.</p>
+      {error}
+      <button className="ob" type="submit" disabled={busy}>{busy ? "CREATING..." : "CREATE AND ADD CARDS"}</button>
+    </form>
+  );
+}

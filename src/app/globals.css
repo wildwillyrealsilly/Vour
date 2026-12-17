@@ -1,0 +1,189 @@
+/* Vour visual language, taken from the pitch deck and the approved prototype:
+   bold "Wrapped"-style colour screens, chunky grotesque headlines, pill buttons,
+   the stacked VO/UR serif wordmark, and the cream / forest / clay brand palette. */
+
+:root {
+  --cream: #efebda;
+  --forest: #2f4a2b;
+  --clay: #d9531e;
+  --tomato: #f2481f;
+  --ink: #000;
+  --brown: #2b1a10;
+  --sun: #f7c748;
+  --teal: #2ec4b6;
+  --blue: #2a5bf5;
+  --violet: #8e1bef;
+  --aqua: #58c9c9;
+  --muted: #5a5040;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: var(--font-lato), system-ui, sans-serif;
+  background: #111;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; }
+button { font: inherit; }
+
+/* The app is a phone column; on a laptop it sits centred like the prototype. */
+.phone {
+  max-width: 430px;
+  margin: 0 auto;
+  min-height: 100dvh;
+  position: relative;
+  overflow-x: hidden;
+}
+
+.screen {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 84px 28px 32px;
+}
+
+.h {
+  font-family: var(--font-bricolage), sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.h1 { font-size: 46px; line-height: 0.95; }
+.h1-xl { font-size: 54px; line-height: 0.95; }
+.logo {
+  font-family: var(--font-dmserif), serif;
+  line-height: 0.78;
+  text-align: center;
+  letter-spacing: -0.04em;
+}
+.spacer { flex: 1; }
+.body { font-size: 15px; line-height: 1.45; margin: 0; }
+.small { font-size: 13px; line-height: 1.4; }
+.lbl { font: 700 13px var(--font-lato), sans-serif; display: block; }
+
+.btn {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 48px; width: 100%;
+  border-radius: 999px; border: 2px solid currentColor;
+  background: transparent; color: inherit;
+  font: 700 16px var(--font-lato), sans-serif;
+  cursor: pointer; text-decoration: none; padding: 0 18px;
+}
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn:focus-visible, .fld:focus-visible, .ta:focus-visible, .ob:focus-visible, .linkbtn:focus-visible {
+  outline: 3px solid #fff; outline-offset: 2px;
+}
+.linkbtn {
+  background: none; border: 0; cursor: pointer; min-height: 44px; padding: 0;
+  font-family: var(--font-bricolage), sans-serif; font-weight: 800; font-size: 20px; color: inherit;
+}
+
+.fld {
+  width: 100%; min-height: 48px; border-radius: 999px;
+  border: 2px solid currentColor; background: transparent; color: inherit;
+  font: 400 16px var(--font-lato), sans-serif; padding: 0 18px;
+}
+.fld::placeholder { color: inherit; opacity: 0.65; }
+.ta {
+  width: 100%; border-radius: 22px; border: 0;
+  font: 400 16px var(--font-lato), sans-serif; padding: 12px 16px; resize: none;
+}
+.err {
+  background: #fff; color: #9b1c00; border-radius: 14px; padding: 10px 14px;
+  font-size: 14px; font-weight: 700;
+}
+.demo-note {
+  border: 2px dashed currentColor; border-radius: 18px; padding: 10px 14px; font-size: 14px;
+}
+
+/* Top bar during a tour: time window + persistent Need help button */
+.tourbar {
+  position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+  width: min(398px, calc(100% - 32px)); z-index: 5;
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+}
+.pill-dark {
+  background: rgba(0,0,0,0.78); color: #fff; border-radius: 999px;
+  padding: 8px 14px; font: 700 12px var(--font-lato), sans-serif;
+}
+.pill-help {
+  background: #fff; color: #000; border: 0; border-radius: 999px;
+  padding: 8px 14px; font: 700 13px var(--font-lato), sans-serif; cursor: pointer; min-height: 40px;
+}
+
+/* Wrapped-style card stack */
+.stack { position: relative; width: min(300px, 78vw); aspect-ratio: 3 / 4; margin-top: 6px; }
+.stack > div { position: absolute; inset: 0; border-radius: 22px; }
+.card-face {
+  padding: 32px 24px 20px; display: flex; flex-direction: column; align-items: center;
+  gap: 12px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.18);
+  animation: deal 380ms cubic-bezier(.2,.8,.2,1);
+}
+@keyframes deal {
+  from { transform: translateY(40px) rotate(0deg) scale(0.92); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-face { animation: none; }
+}
+
+/* Bottom sheet (Need help) */
+.sheet-backdrop {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 10;
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.sheet {
+  background: var(--cream); width: 100%; max-width: 430px; border-radius: 28px 28px 0 0;
+  padding: 28px 24px 34px; display: flex; flex-direction: column; gap: 12px;
+}
+
+.check {
+  display: flex; align-items: center; gap: 14px; min-height: 56px; border-radius: 18px;
+  border: 2px solid var(--cream); padding: 0 16px; font: 700 16px var(--font-lato), sans-serif;
+  cursor: pointer; text-align: left; width: 100%;
+}
+.check .dot {
+  width: 24px; height: 24px; border-radius: 50%; border: 2px solid currentColor;
+  display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0;
+}
+
+/* ---------- Agent dashboard (cream, forest, clay, like the deck's backend slides) ---------- */
+.agent { background: var(--cream); color: #1b1b1b; min-height: 100dvh; }
+.agent .top {
+  height: 72px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
+}
+.avatar {
+  width: 40px; height: 40px; border-radius: 50%; background: var(--forest); color: var(--cream);
+  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px;
+}
+.agent .page { padding: 4px 24px 40px; display: flex; flex-direction: column; gap: 12px; }
+.ob {
+  display: flex; align-items: center; justify-content: center; min-height: 52px; width: 100%;
+  border-radius: 14px; background: var(--clay); color: var(--cream); border: 2px solid var(--brown);
+  font: 700 16px var(--font-lato), sans-serif; letter-spacing: 0.04em; cursor: pointer; text-decoration: none;
+}
+.ob.forest { background: var(--forest); }
+.ob.ghost { background: transparent; color: var(--brown); }
+.ob:disabled { opacity: 0.5; cursor: not-allowed; }
+.panel { background: #fff; border-radius: 18px; padding: 14px 16px; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.sm { font-size: 13px; color: var(--muted); }
+.back {
+  background: none; border: 0; font: 700 15px var(--font-lato), sans-serif; color: #a83a10;
+  cursor: pointer; min-height: 44px; padding: 0; text-align: left; align-self: flex-start;
+}
+.alert-row {
+  display: flex; gap: 12px; align-items: center; border: 0; border-radius: 18px; padding: 14px 16px;
+  cursor: pointer; text-align: left; width: 100%; font-family: var(--font-lato), sans-serif;
+}
+.tag { font-size: 12px; font-weight: 700; color: #fff; border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+.toggle { width: 46px; height: 28px; border-radius: 999px; position: relative; flex-shrink: 0; }
+.toggle > span { position: absolute; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: left 150ms; }
+.afld {
+  min-height: 48px; border-radius: 14px; border: 2px solid var(--brown); padding: 0 14px;
+  font: 400 16px var(--font-lato), sans-serif; background: #fff; width: 100%;
+}
+textarea.afld { padding: 10px 14px; min-height: 80px; resize: vertical; }
+.afld:focus-visible, .back:focus-visible, .alert-row:focus-visible { outline: 3px solid var(--clay); outline-offset: 2px; }
