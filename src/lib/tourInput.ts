@@ -1,7 +1,9 @@
 // Cleans up a tour sent from the editor before it is saved.
 import type { IconName, Tour, TourStep } from "./types";
 
-const ICONS: IconName[] = ["chandelier", "lock", "sun", "floor", "fire", "stairs", "kitchen", "bed", "bath", "tree", "star"];
+const ICONS: IconName[] = [
+  "chandelier", "lock", "sun", "floor", "fire", "stairs", "stairs-down", "door", "sofa", "dining", "kitchen", "bed", "bath", "tree", "star",
+];
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
 function str(v: unknown, max: number, fallback = ""): string {
@@ -27,7 +29,8 @@ function step(raw: Record<string, unknown>, i: number): TourStep | null {
     };
   }
   if (raw.type === "move") {
-    return { type: "move", id: id(raw.id, i), title: str(raw.title, 60, "Head this way"), question: str(raw.question, 80, "Did you make it yet?"), icon: icon(raw.icon), bg: color(raw.bg, "#58C9C9") };
+    const destination = str(raw.destination, 40);
+    return { type: "move", id: id(raw.id, i), ...(destination ? { destination } : {}), title: str(raw.title, 60, "Head this way"), question: str(raw.question, 80, "Did you make it yet?"), icon: icon(raw.icon), bg: color(raw.bg, "#58C9C9") };
   }
   if (raw.type === "prompt") {
     return { type: "prompt", id: id(raw.id, i), title: str(raw.title, 120), subtitle: str(raw.subtitle, 160), bg: color(raw.bg, "#F7C748") };

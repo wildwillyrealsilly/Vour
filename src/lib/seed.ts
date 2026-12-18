@@ -32,7 +32,7 @@ export function demoTour(): Tour {
         body: "These premium floors were installed less than a year ago." },
       { type: "card", id: "c5", point: "Living Room", title: "Gas Fireplace", icon: "fire", color: "#F21BEA", ink: "#000000", bg: "#8E1BEF",
         body: "Chilly out? This gas fireplace turns on with the flip of a switch. No firewood needed." },
-      { type: "move", id: "m1", title: "Head upstairs", question: "Did you make it yet?", icon: "stairs", bg: "#58C9C9" },
+      { type: "move", id: "m1", destination: "Upstairs", title: "Head upstairs", question: "Did you make it yet?", icon: "stairs", bg: "#58C9C9" },
       { type: "prompt", id: "p1", title: "Take a moment and look at that view!", subtitle: "Could you imagine sharing this space with your loved ones?", bg: "#F7C748" },
     ],
   };

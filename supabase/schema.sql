@@ -40,7 +40,7 @@ insert into public.tours (id, data) values ('grenoble', '{
     {"type":"card","id":"c3","point":"Living Room","title":"Natural Light","icon":"sun","color":"#F7C748","ink":"#000000","bg":"#8E1BEF","body":"Take a second and notice all of these big windows. Homes with lots of natural light can lift your mood."},
     {"type":"card","id":"c4","point":"Living Room","title":"Hardwood Floors","icon":"floor","color":"#2EF0F0","ink":"#000000","bg":"#8E1BEF","body":"These premium floors were installed less than a year ago."},
     {"type":"card","id":"c5","point":"Living Room","title":"Gas Fireplace","icon":"fire","color":"#F21BEA","ink":"#000000","bg":"#8E1BEF","body":"Chilly out? This gas fireplace turns on with the flip of a switch. No firewood needed."},
-    {"type":"move","id":"m1","title":"Head upstairs","question":"Did you make it yet?","icon":"stairs","bg":"#58C9C9"},
+    {"type":"move","id":"m1","destination":"Upstairs","title":"Head upstairs","question":"Did you make it yet?","icon":"stairs","bg":"#58C9C9"},
     {"type":"prompt","id":"p1","title":"Take a moment and look at that view!","subtitle":"Could you imagine sharing this space with your loved ones?","bg":"#F7C748"}
   ]
 }'::jsonb) on conflict (id) do nothing;
