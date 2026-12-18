@@ -74,6 +74,8 @@ export interface Tour {
   /** How long a visitor may stay after approval. */
   windowMinutes: number;
   active: boolean;
+  /** Which tour style (colours, fonts, card shape) visitors see. See themes.ts. */
+  themeId?: string;
   rules: SafetyRules;
   steps: TourStep[];
 }

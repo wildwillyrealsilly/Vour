@@ -3,11 +3,13 @@
 // Liana's side of Vour: approve visitors, watch live tours, read feedback,
 // and edit tours and safety settings. Styled like the deck's backend slides.
 
-import { useCallback, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import QRCode from "qrcode";
 import type { CardStep, IconName, MoveStep, Tour, TourStep, Visit } from "@/lib/types";
 import { customRoom, DIRECTIONS, MOVE_ICONS, moveStepFor, ROOMS } from "@/lib/destinations";
+import { applyTheme, getTheme, inkFor, nextCardColors, THEMES, type Theme } from "@/lib/themes";
 import { Icon, ICON_NAMES } from "./Icon";
+import { themeVars } from "./themeStyle";
 import { Wordmark } from "./Logo";
 
 type AgentVisit = Omit<Visit, "codeHash" | "visitorToken"> & { where: string | null };
@@ -373,6 +375,8 @@ function TourDetail({ tour, baseUrl, visitCount, onBack, onEdit, onSave, error }
         </div>
       </div>
 
+      <TourStyleSection tour={tour} onSave={onSave} />
+
       <div className="row" style={{ marginTop: 4 }}>
         <h2 className="h" style={{ fontSize: 20 }}>Tour points</h2>
         <button className="back" onClick={onEdit}>Edit cards</button>
@@ -419,6 +423,9 @@ function TourDetail({ tour, baseUrl, visitCount, onBack, onEdit, onSave, error }
 
 // ---------- Tour editor ----------
 
+/** The style of the tour being edited, so colour pickers can offer its colours first. */
+const EditingTheme = createContext<Theme>(THEMES[0]);
+
 const PALETTE = ["#3B10F0", "#EE9A4A", "#F7C748", "#2EF0F0", "#F21BEA", "#5BD66B", "#58C9C9", "#8E1BEF", "#2EC4B6", "#2A5BF5", "#F2481F", "#D9531E", "#2F4A2B", "#000000", "#EFEBDA", "#FFFFFF"];
 
 function newId() {
@@ -426,11 +433,13 @@ function newId() {
 }
 
 function Swatches({ label, value, onChange }: { label: string; value: string; onChange: (c: string) => void }) {
+  const theme = useContext(EditingTheme);
+  const colors = [...new Set([...theme.cards.flatMap((c) => [c.color, c.ink]), ...theme.rooms, ...theme.moves, ...PALETTE].map((c) => c.toUpperCase()))];
   return (
     <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
       <legend style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>{label}</legend>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-        {PALETTE.map((c) => (
+        {colors.map((c) => (
           <button key={c} type="button" onClick={() => onChange(c)} aria-label={c} aria-pressed={value.toUpperCase() === c}
             style={{ width: 28, height: 28, borderRadius: 8, background: c, cursor: "pointer", border: value.toUpperCase() === c ? "3px solid #1b1b1b" : "1px solid #b9b2a0" }} />
         ))}
@@ -508,7 +517,7 @@ function MoveFields({ step, onChange }: { step: MoveStep; onChange: (s: TourStep
             if (e.target.value === "__custom") { setCustom(true); return; }
             setCustom(false);
             const d = ALL_PLACES.find((x) => x.name === e.target.value)!;
-            onChange({ ...moveStepFor(d, step.id), question: step.question });
+            onChange({ ...moveStepFor(d, step.id), question: step.question, bg: step.bg });
           }}>
           <optgroup label="Directions">{DIRECTIONS.map((d) => <option key={d.name} value={d.name}>{d.name}</option>)}</optgroup>
           <optgroup label="Rooms">{ROOMS.map((d) => <option key={d.name} value={d.name}>{d.name}</option>)}</optgroup>
@@ -535,16 +544,16 @@ function MoveFields({ step, onChange }: { step: MoveStep; onChange: (s: TourStep
         </div>
       </fieldset>
       <Swatches label="Background" value={step.bg} onChange={(c) => onChange({ ...step, bg: c })} />
-      <div style={{ background: step.bg, borderRadius: 14, padding: 16, color: "#fff", display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
+      <div style={{ background: step.bg, borderRadius: 14, padding: 16, color: inkFor(step.bg), display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
         <div className="h" style={{ fontSize: 20, textAlign: "center" }}>{step.title}</div>
-        <Icon name={step.icon} size={56} color="#fff" />
+        <Icon name={step.icon} size={56} />
         <div style={{ fontSize: 13, fontWeight: 700 }}>{step.question}</div>
       </div>
     </>
   );
 }
 
-function RoomPicker({ onAdd }: { onAdd: (step: MoveStep) => void }) {
+function RoomPicker({ onAdd, bg }: { onAdd: (step: MoveStep) => void; bg: string }) {
   const [choice, setChoice] = useState(ROOMS[0].name);
   const [name, setName] = useState("");
   const isCustom = choice === "__custom";
@@ -559,7 +568,7 @@ function RoomPicker({ onAdd }: { onAdd: (step: MoveStep) => void }) {
         <button type="button" className="ob forest" style={{ width: 96, fontSize: 14 }} disabled={isCustom && !name.trim()}
           onClick={() => {
             const d = isCustom ? customRoom(name) : ROOMS.find((r) => r.name === choice)!;
-            onAdd(moveStepFor(d, newId()));
+            onAdd({ ...moveStepFor(d, newId()), bg });
             setName("");
           }}>ADD</button>
       </div>
@@ -598,6 +607,13 @@ function TourEditor({ tour, onBack, onSave, error }: { tour: Tour; onBack: () =>
   const [steps, setSteps] = useState<TourStep[]>(tour.steps);
   const [busy, setBusy] = useState(false);
   const lastPoint = [...steps].reverse().find((s) => s.type === "card") as CardStep | undefined;
+  const theme = getTheme(tour.themeId);
+  const cardCount = steps.filter((s) => s.type === "card").length;
+  const moveCount = steps.filter((s) => s.type === "move").length;
+  const nextMoveBg = theme.moves[moveCount % theme.moves.length];
+  // The original style keeps each preset's own colour; other styles use their palette.
+  const presetColors = (p: (typeof PRESETS)[number], i: number) =>
+    theme.id === "original" ? { color: p.color, ink: p.ink } : nextCardColors(theme, i);
 
   const update = (i: number, s: TourStep) => setSteps(steps.map((x, j) => (j === i ? s : x)));
   const move = (i: number, d: -1 | 1) => {
@@ -609,16 +625,22 @@ function TourEditor({ tour, onBack, onSave, error }: { tour: Tour; onBack: () =>
   // like "Upstairs"), otherwise with the last card's room.
   const lastStep = steps[steps.length - 1];
   const sentToRoom = lastStep?.type === "move" && lastStep.destination && !DIRECTIONS.some((d) => d.name === lastStep.destination) ? lastStep : null;
-  const addCard = (p: (typeof PRESETS)[number]) =>
+  const addCard = (p: (typeof PRESETS)[number], i: number) => {
+    const c = theme.id === "original" ? presetColors(p, i) : nextCardColors(theme, cardCount);
+    // A brand-new room gets the next room colour in the style.
+    const roomBg = sentToRoom ? theme.rooms[new Set(steps.filter((s) => s.type === "card").map((s) => (s as CardStep).point)).size % theme.rooms.length] : undefined;
     setSteps([...steps, {
       type: "card", id: newId(), point: sentToRoom?.destination ?? lastPoint?.point ?? "Entryway",
-      title: p.label, body: p.body, icon: p.icon, color: p.color, ink: p.ink, bg: sentToRoom?.bg ?? lastPoint?.bg ?? "#F7C748",
+      title: p.label, body: p.body, icon: p.icon, color: c.color, ink: c.ink, bg: roomBg ?? lastPoint?.bg ?? theme.rooms[0],
     }]);
+  };
 
   return (
+    <EditingTheme.Provider value={theme}>
     <div className="page">
       <button className="back" onClick={onBack}>&lt;- Back</button>
       <h1 className="h" style={{ fontSize: 34, lineHeight: 1 }}>Edit cards</h1>
+      <p className="sm" style={{ margin: 0 }}>Style: <b>{theme.name}</b>. New cards use its colours.</p>
       <p className="sm" style={{ margin: 0 }}>Visitors see these in order. Tap one to edit it. Cards with the same point name are grouped as one room.</p>
       {steps.map((s, i) => (
         <StepEditor key={s.id} step={s} first={i === 0} last={i === steps.length - 1}
@@ -626,9 +648,9 @@ function TourEditor({ tour, onBack, onSave, error }: { tour: Tour; onBack: () =>
       ))}
       <div style={{ fontWeight: 700, fontSize: 14, marginTop: 6 }}>Add a card</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
-        {PRESETS.map((p) => (
-          <button key={p.label} type="button" onClick={() => addCard(p)}
-            style={{ minHeight: 64, borderRadius: 14, border: 0, background: p.color, color: p.ink, fontWeight: 700, fontSize: 13, cursor: "pointer", padding: 6 }}>
+        {PRESETS.map((p, i) => (
+          <button key={p.label} type="button" onClick={() => addCard(p, i)}
+            style={{ minHeight: 64, borderRadius: 14, border: 0, background: presetColors(p, i).color, color: presetColors(p, i).ink, fontWeight: 700, fontSize: 13, cursor: "pointer", padding: 6 }}>
             {p.label}
           </button>
         ))}
@@ -636,17 +658,17 @@ function TourEditor({ tour, onBack, onSave, error }: { tour: Tour; onBack: () =>
       <div style={{ fontWeight: 700, fontSize: 14, marginTop: 6 }}>Add a direction</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
         {DIRECTIONS.map((d) => (
-          <button key={d.name} type="button" onClick={() => setSteps([...steps, moveStepFor(d, newId())])}
-            style={{ minHeight: 76, borderRadius: 14, border: 0, background: d.bg, color: "#fff", fontWeight: 700, fontSize: 13, cursor: "pointer", padding: 6, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4 }}>
-            <Icon name={d.icon} size={30} color="#fff" />
+          <button key={d.name} type="button" onClick={() => setSteps([...steps, { ...moveStepFor(d, newId()), bg: theme.id === "original" ? d.bg : nextMoveBg }])}
+            style={{ minHeight: 76, borderRadius: 14, border: 0, background: theme.id === "original" ? d.bg : nextMoveBg, color: inkFor(theme.id === "original" ? d.bg : nextMoveBg), fontWeight: 700, fontSize: 13, cursor: "pointer", padding: 6, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4 }}>
+            <Icon name={d.icon} size={30} />
             Go {d.name.toLowerCase()}
           </button>
         ))}
       </div>
-      <RoomPicker onAdd={(m) => setSteps([...steps, m])} />
+      <RoomPicker bg={nextMoveBg} onAdd={(m) => setSteps([...steps, m])} />
       <div style={{ display: "flex", gap: 10 }}>
         <button type="button" className="ob ghost" style={{ fontSize: 14 }}
-          onClick={() => setSteps([...steps, { type: "prompt", id: newId(), title: "Take a moment and look around.", subtitle: "Could you imagine living here?", bg: "#F7C748" }])}>
+          onClick={() => setSteps([...steps, { type: "prompt", id: newId(), title: "Take a moment and look around.", subtitle: "Could you imagine living here?", bg: theme.prompt }])}>
           + PROMPT
         </button>
       </div>
@@ -655,6 +677,7 @@ function TourEditor({ tour, onBack, onSave, error }: { tour: Tour; onBack: () =>
         {busy ? "SAVING..." : "SAVE CARDS"}
       </button>
     </div>
+    </EditingTheme.Provider>
   );
 }
 
@@ -663,12 +686,13 @@ function CreateTour({ agentName, agentPhone, brokerage, onBack, onCreate, error 
 }) {
   const [address, setAddress] = useState("");
   const [doorCode, setDoorCode] = useState("");
+  const [themeId, setThemeId] = useState("original");
   const [busy, setBusy] = useState(false);
   return (
     <form className="page" onSubmit={async (e) => {
       e.preventDefault();
       setBusy(true);
-      await onCreate({ address, doorCode, agentName, agentPhone, brokerage, active: false } as Tour);
+      await onCreate({ address, doorCode, agentName, agentPhone, brokerage, themeId, active: false } as Tour);
       setBusy(false);
     }}>
       <button type="button" className="back" onClick={onBack}>&lt;- Back</button>
@@ -677,9 +701,88 @@ function CreateTour({ agentName, agentPhone, brokerage, onBack, onCreate, error 
       <input id="addr" className="afld" required placeholder="Street, city" value={address} onChange={(e) => setAddress(e.target.value)} />
       <label htmlFor="code" style={{ fontWeight: 700, fontSize: 14 }}>Door or lockbox code</label>
       <input id="code" className="afld" value={doorCode} onChange={(e) => setDoorCode(e.target.value)} />
+      <div style={{ fontWeight: 700, fontSize: 14, marginTop: 6 }}>Choose a style</div>
+      <p className="sm" style={{ margin: "-6px 0 0" }}>Sets the colours, fonts and card shape visitors see. Pick one that suits the home. You can change it later.</p>
+      <StylePicker value={themeId} onPick={setThemeId} />
       <p className="sm" style={{ margin: 0 }}>Next you&apos;ll add cards. The tour starts paused, so turn it on when it&apos;s ready.</p>
       {error}
       <button className="ob" type="submit" disabled={busy}>{busy ? "CREATING..." : "CREATE AND ADD CARDS"}</button>
     </form>
+  );
+}
+
+// ---------- Tour style picker ----------
+
+function StyleTile({ theme, selected, onPick }: { theme: Theme; selected: boolean; onPick: () => void }) {
+  const t = theme.card.tilt;
+  return (
+    <button type="button" onClick={onPick} aria-pressed={selected}
+      style={{ ...themeVars(theme), border: selected ? "3px solid #1b1b1b" : "1px solid #b9b2a0", borderRadius: 18, padding: 0, overflow: "hidden", cursor: "pointer", background: "#fff", textAlign: "left", display: "flex", flexDirection: "column" }}>
+      <span aria-hidden="true" style={{ background: theme.rooms[0], height: 120, position: "relative", display: "block" }}>
+        {[2, 1, 0].map((k) => (
+          <span key={k} style={{
+            position: "absolute", left: "50%", top: 14, width: 62, height: 84, marginLeft: -31 + (t ? 0 : k * 5), marginTop: t ? 0 : k * 5,
+            borderRadius: Math.max(3, theme.card.radius / 3), background: theme.cards[k].color, color: theme.cards[k].ink,
+            transform: `rotate(${[-1, 6, -7][k] * t}deg)`, boxShadow: theme.card.shadow ? "0 4px 10px rgba(0,0,0,0.18)" : "none",
+            border: theme.card.outline ? `1px solid ${theme.card.outline}` : undefined,
+            display: "flex", alignItems: "center", justifyContent: "center",
+          }}>
+            {k === 0 && <span className="h" style={{ fontSize: 26 }}>Aa</span>}
+          </span>
+        ))}
+        <span style={{ position: "absolute", left: 8, right: 8, bottom: 8, display: "flex", gap: 4 }}>
+          {[...theme.cards.map((c) => c.color)].slice(0, 5).map((c) => (
+            <span key={c} style={{ flex: 1, height: 8, borderRadius: 4, background: c, border: "1px solid rgba(0,0,0,0.15)" }} />
+          ))}
+        </span>
+      </span>
+      <span style={{ padding: "10px 12px 12px", display: "flex", flexDirection: "column", gap: 4, color: "#1b1b1b" }}>
+        <span className="h" style={{ fontSize: 17, lineHeight: 1.1 }}>{theme.name}</span>
+        <span style={{ fontSize: 12, lineHeight: 1.35, color: "#5a5040", fontFamily: "var(--font-lato)" }}>{theme.tagline}</span>
+      </span>
+    </button>
+  );
+}
+
+function StylePicker({ value, onPick }: { value: string; onPick: (id: string) => void }) {
+  return (
+    <div role="group" aria-label="Tour style" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+      {THEMES.map((t) => <StyleTile key={t.id} theme={t} selected={t.id === value} onPick={() => onPick(t.id)} />)}
+    </div>
+  );
+}
+
+function TourStyleSection({ tour, onSave }: { tour: Tour; onSave: (t: Tour) => Promise<Tour | null> }) {
+  const [open, setOpen] = useState(false);
+  const [pick, setPick] = useState(tour.themeId ?? "original");
+  const [busy, setBusy] = useState(false);
+  const current = getTheme(tour.themeId);
+  return (
+    <>
+      <div className="row" style={{ marginTop: 4 }}>
+        <h2 className="h" style={{ fontSize: 20 }}>Tour style</h2>
+        <button className="back" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Close" : "Change style"}</button>
+      </div>
+      {!open ? (
+        <div className="panel row" style={{ gap: 12 }}>
+          <span style={{ display: "flex", gap: 4 }} aria-hidden="true">
+            {current.cards.slice(0, 4).map((c) => <span key={c.color} style={{ width: 16, height: 28, borderRadius: 4, background: c.color, border: "1px solid rgba(0,0,0,0.15)" }} />)}
+          </span>
+          <span style={{ flex: 1 }}><b>{current.name}</b><span className="sm" style={{ display: "block" }}>{current.tagline}</span></span>
+        </div>
+      ) : (
+        <>
+          <StylePicker value={pick} onPick={setPick} />
+          <p className="sm" style={{ margin: 0 }}>Applying a style recolours every card to match it. Your words, icons and order stay the same.</p>
+          <button className="ob forest" disabled={busy || pick === (tour.themeId ?? "original")} onClick={async () => {
+            setBusy(true);
+            const theme = getTheme(pick);
+            const saved = await onSave({ ...tour, themeId: theme.id, steps: applyTheme(tour.steps, theme) });
+            setBusy(false);
+            if (saved) setOpen(false);
+          }}>{busy ? "APPLYING..." : "APPLY STYLE"}</button>
+        </>
+      )}
+    </>
   );
 }

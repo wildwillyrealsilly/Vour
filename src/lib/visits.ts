@@ -236,6 +236,7 @@ export function publicTour(tour: Tour) {
     brokerage: tour.brokerage,
     windowMinutes: tour.windowMinutes,
     active: tour.active,
+    themeId: tour.themeId ?? "original",
     requirePhoneVerification: tour.rules.requirePhoneVerification,
     requirePhotoId: tour.rules.requirePhotoId,
     steps: tour.steps,
