@@ -5,7 +5,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import QRCode from "qrcode";
-import type { CardStep, IconName, Tour, TourStep, Visit } from "@/lib/types";
+import type { CardStep, IconName, MoveStep, Tour, TourStep, Visit } from "@/lib/types";
+import { customRoom, DIRECTIONS, MOVE_ICONS, moveStepFor, ROOMS } from "@/lib/destinations";
 import { Icon, ICON_NAMES } from "./Icon";
 import { Wordmark } from "./Logo";
 
@@ -442,7 +443,7 @@ function StepEditor({ step, onChange, onRemove, onMove, first, last }: {
   step: TourStep; onChange: (s: TourStep) => void; onRemove: () => void; onMove: (d: -1 | 1) => void; first: boolean; last: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const summary = step.type === "card" ? `${step.point}: ${step.title}` : step.type === "move" ? `Go: ${step.title}` : `Prompt: ${step.title}`;
+  const summary = step.type === "card" ? `${step.point}: ${step.title}` : step.type === "move" ? `Go: ${step.destination || step.title}` : `Prompt: ${step.title}`;
   const sw = step.type === "card" ? step.color : step.bg;
   return (
     <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -465,7 +466,7 @@ function StepEditor({ step, onChange, onRemove, onMove, first, last }: {
               <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
                 <legend style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>Icon</legend>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {ICON_NAMES.filter((n) => n !== "stairs").map((n) => (
+                  {ICON_NAMES.filter((n) => !["stairs", "stairs-down", "door"].includes(n)).map((n) => (
                     <button key={n} type="button" onClick={() => onChange({ ...step, icon: n as IconName })} aria-label={n} aria-pressed={step.icon === n}
                       style={{ width: 44, height: 44, borderRadius: 10, cursor: "pointer", background: step.icon === n ? "var(--forest)" : "#fff", color: step.icon === n ? "#fff" : "#1b1b1b", border: "1px solid #b9b2a0", display: "flex", alignItems: "center", justifyContent: "center" }}>
                       <Icon name={n as IconName} size={28} />
@@ -479,13 +480,7 @@ function StepEditor({ step, onChange, onRemove, onMove, first, last }: {
               <CardPreview step={step} />
             </>
           )}
-          {step.type === "move" && (
-            <>
-              <label style={{ fontWeight: 700, fontSize: 13 }}>Where to go<input className="afld" value={step.title} onChange={(e) => onChange({ ...step, title: e.target.value })} /></label>
-              <label style={{ fontWeight: 700, fontSize: 13 }}>Question<input className="afld" value={step.question} onChange={(e) => onChange({ ...step, question: e.target.value })} /></label>
-              <Swatches label="Background" value={step.bg} onChange={(c) => onChange({ ...step, bg: c })} />
-            </>
-          )}
+          {step.type === "move" && <MoveFields step={step} onChange={onChange} />}
           {step.type === "prompt" && (
             <>
               <label style={{ fontWeight: 700, fontSize: 13 }}>Big line<textarea className="afld" value={step.title} onChange={(e) => onChange({ ...step, title: e.target.value })} /></label>
@@ -495,6 +490,81 @@ function StepEditor({ step, onChange, onRemove, onMove, first, last }: {
           )}
           <button type="button" className="back" onClick={onRemove} style={{ color: "#9b1c00" }}>Remove</button>
         </>
+      )}
+    </div>
+  );
+}
+
+const ALL_PLACES = [...DIRECTIONS, ...ROOMS];
+
+function MoveFields({ step, onChange }: { step: MoveStep; onChange: (s: TourStep) => void }) {
+  const known = ALL_PLACES.find((d) => d.name === step.destination);
+  const [custom, setCustom] = useState(!known);
+  return (
+    <>
+      <label style={{ fontWeight: 700, fontSize: 13 }}>Where to
+        <select className="afld" value={custom ? "__custom" : step.destination}
+          onChange={(e) => {
+            if (e.target.value === "__custom") { setCustom(true); return; }
+            setCustom(false);
+            const d = ALL_PLACES.find((x) => x.name === e.target.value)!;
+            onChange({ ...moveStepFor(d, step.id), question: step.question });
+          }}>
+          <optgroup label="Directions">{DIRECTIONS.map((d) => <option key={d.name} value={d.name}>{d.name}</option>)}</optgroup>
+          <optgroup label="Rooms">{ROOMS.map((d) => <option key={d.name} value={d.name}>{d.name}</option>)}</optgroup>
+          <option value="__custom">Another room (type it)</option>
+        </select>
+      </label>
+      {custom && (
+        <label style={{ fontWeight: 700, fontSize: 13 }}>Room name
+          <input className="afld" value={step.destination ?? ""} placeholder="e.g. Office"
+            onChange={(e) => onChange({ ...step, destination: e.target.value, title: customRoom(e.target.value).title })} />
+        </label>
+      )}
+      <label style={{ fontWeight: 700, fontSize: 13 }}>Headline<input className="afld" value={step.title} onChange={(e) => onChange({ ...step, title: e.target.value })} /></label>
+      <label style={{ fontWeight: 700, fontSize: 13 }}>Question<input className="afld" value={step.question} onChange={(e) => onChange({ ...step, question: e.target.value })} /></label>
+      <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+        <legend style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>Icon</legend>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          {MOVE_ICONS.map((n) => (
+            <button key={n} type="button" onClick={() => onChange({ ...step, icon: n })} aria-label={n} aria-pressed={step.icon === n}
+              style={{ width: 44, height: 44, borderRadius: 10, cursor: "pointer", background: step.icon === n ? "var(--forest)" : "#fff", color: step.icon === n ? "#fff" : "#1b1b1b", border: "1px solid #b9b2a0", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <Icon name={n} size={28} />
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <Swatches label="Background" value={step.bg} onChange={(c) => onChange({ ...step, bg: c })} />
+      <div style={{ background: step.bg, borderRadius: 14, padding: 16, color: "#fff", display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
+        <div className="h" style={{ fontSize: 20, textAlign: "center" }}>{step.title}</div>
+        <Icon name={step.icon} size={56} color="#fff" />
+        <div style={{ fontSize: 13, fontWeight: 700 }}>{step.question}</div>
+      </div>
+    </>
+  );
+}
+
+function RoomPicker({ onAdd }: { onAdd: (step: MoveStep) => void }) {
+  const [choice, setChoice] = useState(ROOMS[0].name);
+  const [name, setName] = useState("");
+  const isCustom = choice === "__custom";
+  return (
+    <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <label htmlFor="room-pick" style={{ fontWeight: 700, fontSize: 14 }}>Go to a room</label>
+      <div style={{ display: "flex", gap: 8 }}>
+        <select id="room-pick" className="afld" value={choice} onChange={(e) => setChoice(e.target.value)} style={{ flex: 1 }}>
+          {ROOMS.map((d) => <option key={d.name} value={d.name}>{d.name}</option>)}
+          <option value="__custom">Another room...</option>
+        </select>
+        <button type="button" className="ob forest" style={{ width: 96, fontSize: 14 }} disabled={isCustom && !name.trim()}
+          onClick={() => {
+            const d = isCustom ? customRoom(name) : ROOMS.find((r) => r.name === choice)!;
+            onAdd(moveStepFor(d, newId()));
+            setName("");
+          }}>ADD</button>
+      </div>
+      {isCustom && (
+        <input className="afld" aria-label="Room name" placeholder="Room name, e.g. Office" value={name} onChange={(e) => setName(e.target.value)} />
       )}
     </div>
   );
@@ -535,8 +605,15 @@ function TourEditor({ tour, onBack, onSave, error }: { tour: Tour; onBack: () =>
     [a[i], a[i + d]] = [a[i + d], a[i]];
     setSteps(a);
   };
+  // A new card goes with the room the visitor was just sent to (not a plain direction
+  // like "Upstairs"), otherwise with the last card's room.
+  const lastStep = steps[steps.length - 1];
+  const sentToRoom = lastStep?.type === "move" && lastStep.destination && !DIRECTIONS.some((d) => d.name === lastStep.destination) ? lastStep : null;
   const addCard = (p: (typeof PRESETS)[number]) =>
-    setSteps([...steps, { type: "card", id: newId(), point: lastPoint?.point ?? "Entryway", title: p.label, body: p.body, icon: p.icon, color: p.color, ink: p.ink, bg: lastPoint?.bg ?? "#F7C748" }]);
+    setSteps([...steps, {
+      type: "card", id: newId(), point: sentToRoom?.destination ?? lastPoint?.point ?? "Entryway",
+      title: p.label, body: p.body, icon: p.icon, color: p.color, ink: p.ink, bg: sentToRoom?.bg ?? lastPoint?.bg ?? "#F7C748",
+    }]);
 
   return (
     <div className="page">
@@ -556,11 +633,18 @@ function TourEditor({ tour, onBack, onSave, error }: { tour: Tour; onBack: () =>
           </button>
         ))}
       </div>
+      <div style={{ fontWeight: 700, fontSize: 14, marginTop: 6 }}>Add a direction</div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
+        {DIRECTIONS.map((d) => (
+          <button key={d.name} type="button" onClick={() => setSteps([...steps, moveStepFor(d, newId())])}
+            style={{ minHeight: 76, borderRadius: 14, border: 0, background: d.bg, color: "#fff", fontWeight: 700, fontSize: 13, cursor: "pointer", padding: 6, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4 }}>
+            <Icon name={d.icon} size={30} color="#fff" />
+            Go {d.name.toLowerCase()}
+          </button>
+        ))}
+      </div>
+      <RoomPicker onAdd={(m) => setSteps([...steps, m])} />
       <div style={{ display: "flex", gap: 10 }}>
-        <button type="button" className="ob ghost" style={{ fontSize: 14 }}
-          onClick={() => setSteps([...steps, { type: "move", id: newId(), title: "Head upstairs", question: "Did you make it yet?", icon: "stairs", bg: "#58C9C9" }])}>
-          + GO SOMEWHERE
-        </button>
         <button type="button" className="ob ghost" style={{ fontSize: 14 }}
           onClick={() => setSteps([...steps, { type: "prompt", id: newId(), title: "Take a moment and look around.", subtitle: "Could you imagine living here?", bg: "#F7C748" }])}>
           + PROMPT

@@ -7,6 +7,10 @@ export type IconName =
   | "floor"
   | "fire"
   | "stairs"
+  | "stairs-down"
+  | "door"
+  | "sofa"
+  | "dining"
   | "kitchen"
   | "bed"
   | "bath"
@@ -33,6 +37,8 @@ export interface CardStep {
 export interface MoveStep {
   type: "move";
   id: string;
+  /** Where the visitor is heading, e.g. "Upstairs" or "Kitchen". Used in "Next up: ..." labels. */
+  destination?: string;
   title: string;
   question: string;
   icon: IconName;

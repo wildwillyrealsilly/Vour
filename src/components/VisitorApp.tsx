@@ -497,7 +497,10 @@ function nextLabel(steps: TourStep[], index: number): string {
   if (nxt.type === "card") {
     return cur.type === "card" && cur.point === nxt.point ? "Next card" : `Next up: ${nxt.point}`;
   }
-  if (nxt.type === "move") return `Next up: ${nxt.title.replace(/^head\s+/i, "").replace(/^\w/, (c) => c.toUpperCase())}`;
+  if (nxt.type === "move") {
+    const where = nxt.destination || nxt.title.replace(/^head\s+(to\s+(the\s+)?)?/i, "");
+    return `Next up: ${where.replace(/^\w/, (c) => c.toUpperCase())}`;
+  }
   return "Next";
 }
 

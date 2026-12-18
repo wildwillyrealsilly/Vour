@@ -108,4 +108,9 @@ describe("helpers", () => {
     expect(t.steps[0].type === "card" && t.steps[0].color).toBe("#3B10F0");
     expect(t.doorCode).toBe(base.doorCode);
   });
+
+  it("keeps where a direction card sends the visitor", () => {
+    const t = cleanTour({ steps: [{ type: "move", id: "m9", destination: "Kitchen", title: "Head to the kitchen", question: "Here yet?", icon: "kitchen", bg: "#F2481F" }] }, demoTour());
+    expect(t.steps[0]).toMatchObject({ type: "move", destination: "Kitchen", icon: "kitchen" });
+  });
 });
