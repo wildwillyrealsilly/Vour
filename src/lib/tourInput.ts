@@ -1,4 +1,5 @@
 // Cleans up a tour sent from the editor before it is saved.
+import { THEMES } from "./themes";
 import type { IconName, Tour, TourStep } from "./types";
 
 const ICONS: IconName[] = [
@@ -54,6 +55,7 @@ export function cleanTour(raw: Partial<Tour>, existing: Tour): Tour {
     doorCode: str(raw.doorCode, 20, existing.doorCode),
     windowMinutes: Number.isFinite(minutes) ? Math.max(10, Math.min(240, Math.round(minutes))) : existing.windowMinutes,
     active: bool(raw.active, existing.active),
+    themeId: THEMES.some((t) => t.id === raw.themeId) ? raw.themeId : existing.themeId ?? "original",
     rules: {
       requirePhoneVerification: bool(r.requirePhoneVerification, existing.rules.requirePhoneVerification),
       requirePhotoId: bool(r.requirePhotoId, existing.rules.requirePhotoId),

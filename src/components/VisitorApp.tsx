@@ -6,8 +6,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Feedback, TourStep } from "@/lib/types";
 import type { PublicTour, PublicVisit } from "@/lib/visits";
+import { getTheme, inkFor, type Theme } from "@/lib/themes";
 import { Icon } from "./Icon";
 import { AppIcon, Wordmark } from "./Logo";
+import { themeVars } from "./themeStyle";
 
 type Screen =
   | "welcome" | "info" | "code" | "waiting" | "declined" | "unlock"
@@ -53,6 +55,9 @@ export function VisitorApp({ tour, demo }: { tour: PublicTour; demo: boolean }) 
   const loaded = useRef(false);
 
   const firstName = tour.agentName.split(" ")[0];
+  const theme = getTheme(tour.themeId);
+  const S = theme.screens;
+  const solid = (ink: { bg: string; fg: string }) => ({ background: ink.fg, color: ink.bg, borderColor: ink.fg });
 
   // ---- Remember progress so a refresh or a locked phone doesn't lose the tour ----
   useEffect(() => {
@@ -249,7 +254,7 @@ export function VisitorApp({ tour, demo }: { tour: PublicTour; demo: boolean }) 
   const errBox = error ? <div className="err" role="alert">{error}</div> : null;
 
   return (
-    <main className="phone">
+    <main className="phone" style={themeVars(theme)}>
       {inTour && (
         <div className="tourbar">
           <div className="pill-dark">{visit?.windowEndsAt ? `Tour window ends ${fmtTime(visit.windowEndsAt)}` : tour.address}</div>
@@ -258,21 +263,21 @@ export function VisitorApp({ tour, demo }: { tour: PublicTour; demo: boolean }) 
       )}
 
       {screen === "welcome" && (
-        <section className="screen" style={{ background: "#000", color: "var(--cream)", paddingTop: 96 }}>
+        <section className="screen" style={{ background: S.ground.bg, color: S.ground.fg, paddingTop: 96 }}>
           <div className="h" style={{ fontSize: 22, fontWeight: 700 }}>Welcome to</div>
           <h1 className="h h1-xl">{tour.address}</h1>
           {!tour.active ? (
             <p className="body">Self-guided tours of this home are paused right now. Please contact {tour.agentName}.</p>
           ) : (
             <>
-              <div className="h" style={{ fontSize: 20, color: "#F2582A", marginTop: 18 }}>Identify yourself, Earthling</div>
+              <div className="h" style={{ fontSize: 20, color: S.ground.accent, marginTop: 18 }}>Identify yourself, Earthling</div>
               <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 4 }}>
                 <button className="btn" onClick={() => { setVisitorType("buyer"); go("info"); }}>I&apos;m a potential buyer</button>
                 <button className="btn" onClick={() => { setVisitorType("realtor"); go("info"); }}>I&apos;m a realtor</button>
               </div>
             </>
           )}
-          <p className="small" style={{ color: "#bdb8a6", margin: 0 }}>
+          <p className="small" style={{ opacity: 0.8, margin: 0 }}>
             Self-guided tour hosted by {tour.agentName}{tour.brokerage ? `, ${tour.brokerage}` : ""}. {firstName} isn&apos;t on site today; they&apos;ll be notified when you arrive.
           </p>
           <div className="spacer" />
@@ -281,7 +286,7 @@ export function VisitorApp({ tour, demo }: { tour: PublicTour; demo: boolean }) 
       )}
 
       {screen === "info" && (
-        <form className="screen" onSubmit={submitInfo} style={{ background: "var(--forest)", color: "var(--cream)", paddingTop: 72 }}>
+        <form className="screen" onSubmit={submitInfo} style={{ background: S.form.bg, color: S.form.fg, paddingTop: 72 }}>
           <h1 className="h" style={{ fontSize: 52, lineHeight: 0.95 }}>One last thing...</h1>
           <p className="small" style={{ fontSize: 14, margin: 0 }}>
             Since this is an unattended tour, we verify every visitor before the door code is sent.
@@ -297,7 +302,7 @@ export function VisitorApp({ tour, demo }: { tour: PublicTour; demo: boolean }) 
             value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
           {errBox}
           <button className="btn" type="submit" disabled={busy}
-            style={{ background: "var(--cream)", color: "var(--forest)", borderColor: "var(--cream)", marginTop: 6 }}>
+            style={{ ...solid(S.form), marginTop: 6 }}>
             {busy ? "Sending..." : tour.requirePhoneVerification ? "Text me a code" : "Request entry"}
           </button>
           <p style={{ font: "italic 700 14px var(--font-lato)", lineHeight: 1.35, margin: 0 }}>
@@ -310,7 +315,7 @@ export function VisitorApp({ tour, demo }: { tour: PublicTour; demo: boolean }) 
       )}
 
       {screen === "code" && (
-        <form className="screen" onSubmit={submitCode} style={{ background: "var(--forest)", color: "var(--cream)", paddingTop: 72, gap: 16 }}>
+        <form className="screen" onSubmit={submitCode} style={{ background: S.form.bg, color: S.form.fg, paddingTop: 72, gap: 16 }}>
           <h1 className="h h1">Check your texts</h1>
           <p className="body">We sent a 6-digit code to the number ending in {visit?.phoneLast4}.</p>
           {demo && demoCode && (
@@ -327,7 +332,7 @@ export function VisitorApp({ tour, demo }: { tour: PublicTour; demo: boolean }) 
           )}
           {errBox}
           <button className="btn" type="submit" disabled={busy || code.length !== 6}
-            style={{ background: "var(--cream)", color: "var(--forest)", borderColor: "var(--cream)" }}>
+            style={solid(S.form)}>
             {busy ? "Checking..." : "Verify and request entry"}
           </button>
           <button type="button" className="btn" style={{ border: 0, minHeight: 44 }} onClick={resend}>Send me a new code</button>
@@ -337,25 +342,25 @@ export function VisitorApp({ tour, demo }: { tour: PublicTour; demo: boolean }) 
       )}
 
       {screen === "waiting" && (
-        <section className="screen" style={{ background: "#000", color: "var(--cream)", paddingTop: 96, gap: 18 }}>
+        <section className="screen" style={{ background: S.ground.bg, color: S.ground.fg, paddingTop: 96, gap: 18 }}>
           <h1 className="h h1">Hang tight.</h1>
           <p className="body" style={{ fontSize: 16 }}>Your request is with {firstName}. You&apos;re verified, so approval is usually quick.</p>
           <ul style={{ listStyle: "none", padding: 0, margin: "8px 0 0", display: "flex", flexDirection: "column", gap: 10 }}>
             {[["Phone verified", true], [`${firstName} notified`, true], ["Waiting for approval", false]].map(([label, done]) => (
               <li key={String(label)} style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: "50%", background: done ? "var(--teal)" : "transparent", border: done ? 0 : "2px solid var(--cream)" }} />
+                <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: "50%", background: done ? S.ground.accent : "transparent", border: done ? 0 : "2px solid currentColor" }} />
                 <span>{label}</span>
               </li>
             ))}
           </ul>
-          <p className="small" style={{ color: "#bdb8a6" }}>Keep this page open. It updates by itself.</p>
+          <p className="small" style={{ opacity: 0.8 }}>Keep this page open. It updates by itself.</p>
           <div className="spacer" />
-          <Wordmark size={30} color="var(--clay)" />
+          <Wordmark size={30} color={S.ground.accent} />
         </section>
       )}
 
       {screen === "declined" && (
-        <section className="screen" style={{ background: "#000", color: "var(--cream)", paddingTop: 96 }}>
+        <section className="screen" style={{ background: S.ground.bg, color: S.ground.fg, paddingTop: 96 }}>
           <h1 className="h h1">Not right now.</h1>
           <p className="body" style={{ fontSize: 16 }}>{firstName} couldn&apos;t approve a self-guided tour at the moment. They have your details and may reach out to set up a time.</p>
           <div className="spacer" />
@@ -364,11 +369,11 @@ export function VisitorApp({ tour, demo }: { tour: PublicTour; demo: boolean }) 
       )}
 
       {screen === "unlock" && (
-        <section className="screen" style={{ background: "var(--clay)", color: "#fff", paddingTop: 80, gap: 16 }}>
+        <section className="screen" style={{ background: S.unlock.bg, color: S.unlock.fg, paddingTop: 80, gap: 16 }}>
           <h1 className="h" style={{ fontSize: 52, lineHeight: 0.95 }}>You&apos;re in.</h1>
           <p className="body" style={{ fontSize: 16 }}>{firstName} approved your visit. Use this code on the front-door keypad.</p>
-          <div style={{ background: "var(--cream)", color: "#000", borderRadius: 24, padding: 22, textAlign: "center" }}>
-            <div className="lbl" style={{ color: "#5a4a3a" }}>DOOR CODE</div>
+          <div style={{ background: S.ground.fg, color: S.ground.bg, borderRadius: Math.min(24, theme.card.radius + 4), padding: 22, textAlign: "center" }}>
+            <div className="lbl" style={{ opacity: 0.8 }}>DOOR CODE</div>
             <div className="h" style={{ fontSize: 60, letterSpacing: "0.12em" }}>{visit?.doorCode ?? "----"}</div>
             <div style={{ fontSize: 13 }}>Your tour window ends at {fmtTime(visit?.windowEndsAt ?? null)}</div>
           </div>
@@ -377,28 +382,28 @@ export function VisitorApp({ tour, demo }: { tour: PublicTour; demo: boolean }) 
           </p>
           {errBox}
           <div className="spacer" />
-          <button className="btn" onClick={startTour} disabled={busy} style={{ background: "#000", borderColor: "#000" }}>
+          <button className="btn" onClick={startTour} disabled={busy} style={{ background: S.ground.bg, color: S.ground.fg, borderColor: S.ground.bg }}>
             I&apos;m inside. Start the tour
           </button>
         </section>
       )}
 
       {screen === "step" && tour.steps[stepIndex] && (
-        <StepScreen steps={tour.steps} index={stepIndex} onNext={() => moveTo(stepIndex + 1)} onSkip={skipSection} />
+        <StepScreen theme={theme} steps={tour.steps} index={stepIndex} onNext={() => moveTo(stepIndex + 1)} onSkip={skipSection} />
       )}
 
       {screen === "rate" && (
-        <section className="screen" style={{ background: "var(--teal)", color: "#fff", gap: 18 }}>
+        <section className="screen" style={{ background: S.wrap[0].bg, color: S.wrap[0].fg, gap: 18 }}>
           <h1 className="h h1">Tell Vour about your experience</h1>
           <Stars label="How would you rate this home?" value={feedback.homeRating} onChange={(n) => setFeedback({ ...feedback, homeRating: n })} />
           <Stars label="How would you rate this tour?" value={feedback.tourRating} onChange={(n) => setFeedback({ ...feedback, tourRating: n })} />
           <div className="spacer" />
-          <button className="btn" onClick={() => go("feedback")} style={{ background: "#fff", color: "#14685f", borderColor: "#fff" }}>Next</button>
+          <button className="btn" onClick={() => go("feedback")} style={solid(S.wrap[0])}>Next</button>
         </section>
       )}
 
       {screen === "feedback" && (
-        <section className="screen" style={{ background: "var(--blue)", color: "#fff", gap: 10 }}>
+        <section className="screen" style={{ background: S.wrap[1].bg, color: S.wrap[1].fg, gap: 10 }}>
           <h1 className="h" style={{ fontSize: 40, lineHeight: 0.95, marginBottom: 8 }}>A few quick thoughts</h1>
           <label className="lbl" htmlFor="f1">What about this home stood out the most?</label>
           <textarea id="f1" className="ta" rows={3} value={feedback.standout} onChange={(e) => setFeedback({ ...feedback, standout: e.target.value })} />
@@ -407,55 +412,55 @@ export function VisitorApp({ tour, demo }: { tour: PublicTour; demo: boolean }) 
           <label className="lbl" htmlFor="f3">What would have made today better?</label>
           <textarea id="f3" className="ta" rows={2} value={feedback.couldBeBetter} onChange={(e) => setFeedback({ ...feedback, couldBeBetter: e.target.value })} />
           <div className="spacer" />
-          <button className="btn" onClick={() => go("questions")} style={{ background: "#fff", color: "var(--blue)", borderColor: "#fff" }}>Next</button>
+          <button className="btn" onClick={() => go("questions")} style={solid(S.wrap[1])}>Next</button>
         </section>
       )}
 
       {screen === "questions" && (
-        <section className="screen" style={{ background: "var(--tomato)", color: "#fff", paddingTop: 96, gap: 12 }}>
+        <section className="screen" style={{ background: S.wrap[2].bg, color: S.wrap[2].fg, paddingTop: 96, gap: 12 }}>
           {visitorType === "buyer" && (
-            <YesNo question="Do you currently have a realtor?" value={feedback.hasRealtor} onChange={(v) => setFeedback({ ...feedback, hasRealtor: v })} />
+            <YesNo question="Do you currently have a realtor?" ink={S.wrap[2]} value={feedback.hasRealtor} onChange={(v) => setFeedback({ ...feedback, hasRealtor: v })} />
           )}
           <YesNo question={visitorType === "buyer" ? `Want ${firstName} to follow up about this home?` : `Want ${firstName} to follow up with you about your client?`}
-            value={feedback.wantsFollowUp} onChange={(v) => setFeedback({ ...feedback, wantsFollowUp: v })} />
+            ink={S.wrap[2]} value={feedback.wantsFollowUp} onChange={(v) => setFeedback({ ...feedback, wantsFollowUp: v })} />
           <div className="spacer" />
-          <button className="btn" onClick={() => go("checkout")} style={{ background: "#fff", color: "#b8300c", borderColor: "#fff" }}>Next: check out</button>
+          <button className="btn" onClick={() => go("checkout")} style={solid(S.wrap[2])}>Next: check out</button>
         </section>
       )}
 
       {screen === "checkout" && (
-        <section className="screen" style={{ background: "#000", color: "var(--cream)" }}>
+        <section className="screen" style={{ background: S.ground.bg, color: S.ground.fg }}>
           <h1 className="h h1">Before you go</h1>
           <p className="body">Help keep the home safe for the sellers. Tap each one.</p>
           {CHECKS.map((label, i) => (
             <button key={label} className="check" aria-pressed={checks[i]}
               onClick={() => setChecks(checks.map((c, j) => (j === i ? !c : c)))}
-              style={{ background: checks[i] ? "var(--cream)" : "transparent", color: checks[i] ? "#000" : "var(--cream)" }}>
+              style={{ background: checks[i] ? S.ground.fg : "transparent", color: checks[i] ? S.ground.bg : S.ground.fg, borderColor: S.ground.fg }}>
               <span className="dot" aria-hidden="true">{checks[i] ? "✓" : ""}</span>{label}
             </button>
           ))}
           {errBox}
           <div className="spacer" />
           <button className="btn" onClick={finish} disabled={!checks.every(Boolean) || busy}
-            style={{ background: checks.every(Boolean) ? "var(--sun)" : "#6b6759", color: "#000", borderColor: "transparent" }}>
+            style={{ background: S.ground.accent, color: inkFor(S.ground.accent), borderColor: "transparent" }}>
             {checks.every(Boolean) ? "I've locked up. Check me out" : "Tap all three to check out"}
           </button>
         </section>
       )}
 
       {screen === "done" && (
-        <section className="screen" style={{ background: "var(--cream)", color: "#000", paddingTop: 110, gap: 18 }}>
+        <section className="screen" style={{ background: S.finale.bg, color: S.finale.fg, paddingTop: 110, gap: 18 }}>
           <h1 className="h" style={{ fontSize: 52, lineHeight: 0.95 }}>Thanks for touring!</h1>
           <p className="body" style={{ fontSize: 16 }}>{firstName} knows you&apos;ve checked out, and has your ratings and notes.</p>
           <p className="body" style={{ fontSize: 16 }}>Your tour access is now closed. Have a great rest of your day.</p>
           <div className="spacer" />
-          <button className="btn" onClick={restart} style={{ borderColor: "#000" }}>Start over</button>
-          <Wordmark size={34} color="var(--clay)" />
+          <button className="btn" onClick={restart}>Start over</button>
+          <Wordmark size={34} color={S.finale.accent} />
         </section>
       )}
 
       {screen === "ended" && (
-        <section className="screen" style={{ background: "#000", color: "var(--cream)", paddingTop: 96 }}>
+        <section className="screen" style={{ background: S.ground.bg, color: S.ground.fg, paddingTop: 96 }}>
           <h1 className="h h1">This tour has ended.</h1>
           <p className="body" style={{ fontSize: 16 }}>
             Your tour window is over. If you&apos;re still inside, please make sure the doors are closed and locked on your way out.
@@ -475,7 +480,7 @@ export function VisitorApp({ tour, demo }: { tour: PublicTour; demo: boolean }) 
                 <button className="btn" onClick={askForHelp} style={{ background: "var(--forest)", color: "#fff", borderColor: "var(--forest)" }}>
                   Ask {firstName} to contact me
                 </button>
-                <a className="btn" href="tel:911" style={{ background: "var(--tomato)", color: "#fff", borderColor: "var(--tomato)" }}>Call 911</a>
+                <a className="btn" href="tel:911" style={{ background: "#C93512", color: "#fff", borderColor: "#C93512" }}>Call 911</a>
               </>
             ) : (
               <p className="body" style={{ fontSize: 15 }}>We&apos;ve texted {firstName} your number. They&apos;ll reach out shortly.</p>
@@ -504,14 +509,16 @@ function nextLabel(steps: TourStep[], index: number): string {
   return "Next";
 }
 
-function StepScreen({ steps, index, onNext, onSkip }: { steps: TourStep[]; index: number; onNext: () => void; onSkip: () => void }) {
+function StepScreen({ theme, steps, index, onNext, onSkip }: { theme: Theme; steps: TourStep[]; index: number; onNext: () => void; onSkip: () => void }) {
   const step = steps[index];
+  const ink = inkFor(step.bg);
+  const shadow = ink === "#FFFFFF" ? "0 1px 2px rgba(0,0,0,0.25)" : "none";
 
   if (step.type === "move") {
     return (
-      <section className="screen" style={{ background: step.bg, color: "#fff", paddingTop: 120, alignItems: "center", gap: 18, paddingLeft: 40, paddingRight: 40 }}>
+      <section className="screen" style={{ background: step.bg, color: ink, paddingTop: 120, alignItems: "center", gap: 18, paddingLeft: 40, paddingRight: 40 }}>
         <h1 className="h" style={{ fontSize: 40, textAlign: "center" }}>{step.title}</h1>
-        <Icon name={step.icon} size={140} color="#fff" />
+        <Icon name={step.icon} size={140} color={ink} />
         <div className="h" style={{ fontSize: 18, fontWeight: 700 }}>{step.question}</div>
         <button className="btn" onClick={onNext}>Yes</button>
         <button className="btn" onClick={onSkip}>No, I&apos;ll skip this part</button>
@@ -521,13 +528,13 @@ function StepScreen({ steps, index, onNext, onSkip }: { steps: TourStep[]; index
 
   if (step.type === "prompt") {
     return (
-      <section className="screen" style={{ background: step.bg, color: "#fff", paddingTop: 96, gap: 30 }}>
-        <h1 className="h" style={{ fontSize: 46, lineHeight: 0.98, textShadow: "0 1px 2px rgba(0,0,0,0.25)" }}>{step.title}</h1>
+      <section className="screen" style={{ background: step.bg, color: ink, paddingTop: 96, gap: 30 }}>
+        <h1 className="h" style={{ fontSize: 46, lineHeight: 0.98, textShadow: shadow }}>{step.title}</h1>
         {step.subtitle && (
-          <div className="h" style={{ fontSize: 40, lineHeight: 1, textAlign: "right", textShadow: "0 1px 2px rgba(0,0,0,0.25)" }}>{step.subtitle}</div>
+          <div className="h" style={{ fontSize: 40, lineHeight: 1, textAlign: "right", textShadow: shadow }}>{step.subtitle}</div>
         )}
         <div className="spacer" />
-        <button className="linkbtn" onClick={onNext} style={{ alignSelf: "flex-end", textShadow: "0 1px 2px rgba(0,0,0,0.25)" }}>
+        <button className="linkbtn" onClick={onNext} style={{ alignSelf: "flex-end", textShadow: shadow }}>
           {nextLabel(steps, index)} -&gt;
         </button>
       </section>
@@ -540,16 +547,17 @@ function StepScreen({ steps, index, onNext, onSkip }: { steps: TourStep[]; index
   const others = steps.filter((s, i) => s.type === "card" && i !== index) as Extract<TourStep, { type: "card" }>[];
   const back1 = others[(index) % Math.max(1, others.length)]?.color ?? "#5BD66B";
   const back2 = others[(index + 1) % Math.max(1, others.length)]?.color ?? "#EE9A4A";
-  const tilts = ["-1deg", "3deg", "-2deg", "6deg", "-5deg"];
-  const ink = isLight(step.bg) ? "#000" : "#fff";
+  const t = theme.card.tilt;
+  const tilts = [-1, 3, -2, 6, -5].map((d) => `${d * t}deg`);
+  const face = { boxShadow: theme.card.shadow ? undefined : "none", border: theme.card.outline ? `1.5px solid ${theme.card.outline}` : undefined };
 
   return (
     <section className="screen" style={{ background: step.bg, alignItems: "center", gap: 18, paddingLeft: 24, paddingRight: 24 }}>
       <h1 className="h" style={{ fontSize: 38, color: ink }}>{step.point}</h1>
       <div className="stack">
-        <div style={{ background: back1, transform: "rotate(-5deg)" }} />
-        <div style={{ background: back2, transform: "rotate(4deg)" }} />
-        <div key={step.id} className="card-face" style={{ background: step.color, color: step.ink, transform: `rotate(${tilts[index % tilts.length]})` }}>
+        <div style={{ background: back1, transform: `rotate(${-5 * t}deg)${t ? "" : " translate(10px, 10px)"}`, ...face }} />
+        <div style={{ background: back2, transform: `rotate(${4 * t}deg)${t ? "" : " translate(5px, 5px)"}`, ...face }} />
+        <div key={step.id} className="card-face" style={{ background: step.color, color: step.ink, transform: `rotate(${tilts[index % tilts.length]})`, ...face }}>
           <Icon name={step.icon} />
           <h2 className="h" style={{ fontSize: 30, lineHeight: 1 }}>{step.title}</h2>
           <p style={{ fontSize: 15, lineHeight: 1.4, margin: 0 }}>{step.body}</p>
@@ -564,13 +572,6 @@ function StepScreen({ steps, index, onNext, onSkip }: { steps: TourStep[]; index
   );
 }
 
-function isLight(hex: string): boolean {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
-  if (!m) return true;
-  const v = parseInt(m[1], 16);
-  const r = (v >> 16) & 255, g = (v >> 8) & 255, b = v & 255;
-  return 0.299 * r + 0.587 * g + 0.114 * b > 150;
-}
 
 // ---------- Small inputs ----------
 
@@ -583,7 +584,7 @@ function Stars({ label, value, onChange }: { label: string; value: number; onCha
           <button key={n} onClick={() => onChange(n)} aria-label={`${n} star${n > 1 ? "s" : ""}`} aria-pressed={value === n}
             style={{ background: "none", border: 0, padding: 0, cursor: "pointer", width: 48, height: 48 }}>
             <svg width="46" height="46" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21l1.4-7L2 9.3l7-.8z" fill={value >= n ? "#fff" : "none"} stroke="#fff" strokeWidth="1.5" strokeLinejoin="round" />
+              <path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21l1.4-7L2 9.3l7-.8z" fill={value >= n ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
             </svg>
           </button>
         ))}
@@ -592,8 +593,8 @@ function Stars({ label, value, onChange }: { label: string; value: number; onCha
   );
 }
 
-function YesNo({ question, value, onChange }: { question: string; value: boolean | null; onChange: (v: boolean) => void }) {
-  const style = (on: boolean) => ({ background: on ? "#fff" : "transparent", color: on ? "#b8300c" : "#fff" });
+function YesNo({ question, ink, value, onChange }: { question: string; ink: { bg: string; fg: string }; value: boolean | null; onChange: (v: boolean) => void }) {
+  const style = (on: boolean) => ({ background: on ? ink.fg : "transparent", color: on ? ink.bg : ink.fg });
   return (
     <fieldset style={{ border: 0, padding: 0, margin: "0 0 20px" }}>
       <legend className="h" style={{ fontSize: 30, lineHeight: 1, marginBottom: 12 }}>{question}</legend>

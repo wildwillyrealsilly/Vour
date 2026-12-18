@@ -33,6 +33,7 @@ insert into public.tours (id, data) values ('grenoble', '{
   "doorCode": "4812",
   "windowMinutes": 45,
   "active": false,
+  "themeId": "original",
   "rules": {"requirePhoneVerification": true, "requirePhotoId": false, "approveEachVisitor": true, "alertOnStartAndCheckout": true},
   "steps": [
     {"type":"card","id":"c1","point":"Entryway","title":"Chandelier","icon":"chandelier","color":"#3B10F0","ink":"#FFFFFF","bg":"#F7C748","body":"Look up! That light fixture was imported from Italy. Take a close look, just don''t swing on it."},

@@ -15,6 +15,7 @@ export function demoTour(): Tour {
     doorCode: "4812",
     windowMinutes: 45,
     active: true,
+    themeId: "original",
     rules: {
       requirePhoneVerification: true,
       requirePhotoId: false,
