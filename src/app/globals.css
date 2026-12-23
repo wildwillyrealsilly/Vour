@@ -138,6 +138,27 @@ button { font: inherit; }
 }
 @media (prefers-reduced-motion: reduce) {
   .card-face { animation: none; }
+  .progress .track > div { transition: none; }
+}
+
+/* Whole-tour progress, just below the top bar, and the Back / Next row */
+.progress {
+  position: absolute; top: 60px; left: 28px; right: 28px; height: 16px; z-index: 1;
+  display: flex; align-items: center;
+}
+.progress .track { flex: 1; height: 6px; border-radius: 999px; overflow: hidden; position: relative; }
+.progress .track::before { content: ""; position: absolute; inset: 0; background: currentColor; opacity: 0.25; }
+.progress .track > div { position: relative; height: 100%; border-radius: 999px; background: currentColor; transition: width 250ms; }
+.stepnav { display: flex; justify-content: space-between; align-items: center; gap: 16px; width: 100%; }
+.stepnav .linkbtn { text-shadow: inherit; }
+.stepnav .linkbtn:first-child { white-space: nowrap; }
+
+/* One-tap reactions under a card, and the favorites in the recap */
+.btn.react { flex: 1; width: auto; padding: 0 6px; font-size: 14px; white-space: nowrap; }
+.recap-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.recap-grid li {
+  border-radius: var(--card-radius); padding: 16px 12px; min-height: 130px; text-align: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
 }
 
 /* Bottom sheet (Need help) */
@@ -198,3 +219,14 @@ button { font: inherit; }
 }
 textarea.afld { padding: 10px 14px; min-height: 80px; resize: vertical; }
 .afld:focus-visible, .back:focus-visible, .alert-row:focus-visible { outline: 3px solid var(--clay); outline-offset: 2px; }
+
+/* Collapsed colour options in the card editor */
+.colors { border: 1px solid #b9b2a0; border-radius: 14px; }
+.colors > summary {
+  display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 14px;
+  font-weight: 700; font-size: 13px; cursor: pointer; list-style: none;
+}
+.colors > summary::-webkit-details-marker { display: none; }
+.colors > summary:focus-visible { outline: 3px solid var(--clay); outline-offset: 2px; border-radius: 14px; }
+.colors .chevron { font-size: 18px; margin-left: 4px; }
+.colors[open] .chevron { transform: rotate(180deg); }

@@ -32,10 +32,24 @@ describe("visit flow", () => {
     v = setStep(tour, v, 2, later(5));
     expect(v.events.at(-1)?.text).toBe("Moved to Living Room");
 
-    v = checkOut(v, sanitizeFeedback({ homeRating: 9, tourRating: 4, standout: "Light" }), later(20));
+    v = checkOut(tour, v, sanitizeFeedback({ homeRating: 9, tourRating: 4, standout: "Light" }), later(20));
     expect(v.status).toBe("checked_out");
     expect(v.feedback?.homeRating).toBe(5);
     expect(publicVisit(tour, v, later(21)).doorCode).toBeNull();
+  });
+
+  it("only mentions the code and locking up when the tour has a door code", () => {
+    for (const [doorCode, approved, out] of [
+      ["4812", "Approved, door code sent", "Checked out, confirmed doors and lights"],
+      [" ", "Approved", "Checked out"],
+    ]) {
+      const tour = { ...demoTour(), doorCode };
+      let v = approve(tour, verifyCode(tour, createVisit(tour, person, "123456", t0), "123456", t0).visit, t0);
+      expect(v.events.at(-1)?.text).toBe(approved);
+      v = checkOut(tour, startTour(tour, v, t0), sanitizeFeedback({}), later(5));
+      expect(v.events.at(-1)?.text).toBe(out);
+      expect(publicTour(tour).usesDoorCode).toBe(doorCode === "4812");
+    }
   });
 
   it("locks out after too many wrong codes", () => {

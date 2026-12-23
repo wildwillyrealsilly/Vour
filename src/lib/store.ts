@@ -5,6 +5,7 @@
 
 import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { ontarioTour } from "./ontarioTour";
 import { demoTour, demoVisits } from "./seed";
 import type { Tour, Visit } from "./types";
 import { applyExpiry } from "./visits";
@@ -23,8 +24,7 @@ class MemoryStore implements Store {
   visits = new Map<string, Visit>();
 
   constructor() {
-    const t = demoTour();
-    this.tours.set(t.id, t);
+    for (const t of [demoTour(), ontarioTour()]) this.tours.set(t.id, t);
     for (const v of demoVisits()) this.visits.set(v.id, v);
   }
   async getTour(id: string) {

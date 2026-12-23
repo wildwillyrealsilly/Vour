@@ -1,4 +1,4 @@
-// Everything the visitor does during a tour: verify, start, move, ask for help, check out.
+// Everything the visitor does during a tour: verify, start, move, react, ask for help, check out.
 import { fail, json, readJson, tokenMatches } from "@/lib/http";
 import { appUrl, sendSms, smsConfigured } from "@/lib/sms";
 import { getStore, loadVisit } from "@/lib/store";
@@ -10,12 +10,14 @@ import {
   requestHelp,
   resendCode,
   sanitizeFeedback,
+  setReactions,
   setStep,
   startTour,
+  usesDoorCode,
   verifyCode,
 } from "@/lib/visits";
 
-type Body = { code: string; index: number; feedback: Partial<Feedback> };
+type Body = { code: string; index: number; feedback: Partial<Feedback>; reactions: Record<string, unknown> };
 
 export async function POST(req: Request, ctx: { params: Promise<{ id: string; action: string }> }) {
   const { id, action } = await ctx.params;
@@ -68,21 +70,28 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string; ac
       if (next !== visit) await store.saveVisit(next);
       return json({ visit: publicVisit(tour, next) });
     }
+    case "react": {
+      const next = setReactions(tour, visit, body.reactions);
+      if (next !== visit) await store.saveVisit(next);
+      return json({ visit: publicVisit(tour, next) });
+    }
     case "help": {
       const next = requestHelp(visit);
       await store.saveVisit(next);
-      await sendSms(
+      const { sent } = await sendSms(
         tour.agentPhone,
         `Vour: ${visit.name} tapped "Need help" at ${tour.address}. Their number: ${visit.phone}`,
       );
-      return json({ visit: publicVisit(tour, next) });
+      // Tell the visitor the truth: only say "texted" if it was.
+      return json({ visit: publicVisit(tour, next), texted: sent });
     }
     case "checkout": {
-      const next = checkOut(visit, sanitizeFeedback(body.feedback));
-      if (next === visit) return fail("This tour has already ended.");
+      const ready = setReactions(tour, visit, body.reactions);
+      const next = checkOut(tour, ready, sanitizeFeedback(body.feedback));
+      if (next === ready) return fail("This tour has already ended.");
       await store.saveVisit(next);
       if (tour.rules.alertOnStartAndCheckout) {
-        await sendSms(tour.agentPhone, `Vour: ${visit.name} checked out of ${tour.address} and confirmed lock-up.`);
+        await sendSms(tour.agentPhone, `Vour: ${visit.name} checked out of ${tour.address}${usesDoorCode(tour) ? " and confirmed lock-up" : ""}.`);
       }
       return json({ visit: publicVisit(tour, next) });
     }

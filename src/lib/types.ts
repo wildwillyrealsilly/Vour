@@ -1,21 +1,11 @@
 // Core data shapes shared by the visitor app, the agent dashboard and the API.
 
-export type IconName =
-  | "chandelier"
-  | "lock"
-  | "sun"
-  | "floor"
-  | "fire"
-  | "stairs"
-  | "stairs-down"
-  | "door"
-  | "sofa"
-  | "dining"
-  | "kitchen"
-  | "bed"
-  | "bath"
-  | "tree"
-  | "star";
+export const ICONS = [
+  "chandelier", "lock", "sun", "floor", "fire", "stairs", "stairs-down", "door", "sofa", "dining", "kitchen", "bed", "bath", "tree", "star",
+  "counter", "cabinet", "oven", "drop", "brush", "beams", "brick", "arch", "book", "waves", "grill", "fence", "phone", "bolt", "leaf",
+  "game", "wine", "key", "pin", "desk", "washer", "car",
+] as const;
+export type IconName = (typeof ICONS)[number];
 
 /** A "Wrapped"-style fact card about one feature of a point (room) in the home. */
 export interface CardStep {
@@ -100,11 +90,24 @@ export interface VisitEvent {
 export interface Feedback {
   homeRating: number; // 0-5
   tourRating: number; // 0-5
-  standout: string;
+  /** The visitor's one comment box: questions or comments for the agent. */
   sellerQuestions: string;
+  /** No longer asked. Kept so older visits still show their answers. */
+  standout: string;
   couldBeBetter: string;
   hasRealtor: boolean | null;
   wantsFollowUp: boolean | null;
+}
+
+export const REACTIONS = ["love", "pass", "question"] as const;
+export type Reaction = (typeof REACTIONS)[number];
+
+/** A one-tap reaction. Keeps the card's title and room so it still reads well if the tour is edited later. */
+export interface CardReaction {
+  cardId: string;
+  point: string;
+  title: string;
+  reaction: Reaction;
 }
 
 export interface Visit {
@@ -129,4 +132,6 @@ export interface Visit {
   helpRequestedAt: string | null;
   events: VisitEvent[];
   feedback: Feedback | null;
+  /** Missing on visits from before reactions existed. */
+  reactions?: CardReaction[];
 }

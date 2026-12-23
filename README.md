@@ -5,12 +5,14 @@
 ## What's in this first version
 
 **Visitor (scans the QR sign at the door, no app to install)**
-Welcome → name, email and mobile → texted 6-digit code → wait for the agent's approval → door code with a time window → room cards, "head upstairs" and "imagine living here" prompts → home and tour ratings → feedback questions → realtor / follow-up questions → "Before you go" lock-up checklist → check out. A **Need help?** button is always on screen during the tour (asks the agent to call, or dials 911).
+Welcome → name, email and mobile → texted 6-digit code → wait for the agent's approval → door code with a time window → room cards, "head upstairs" and "imagine living here" prompts, with one-tap reactions on each card (Love it / Not for me / Question) → home and tour ratings with an optional comment → realtor / follow-up questions → "Before you go" lock-up checklist (only if the tour has a door code) → check out → a "Your tour, wrapped" recap to share or save. A **Need help?** button is always on screen during the tour (asks the agent to get in touch, calls them, or dials 911).
 
 **Agent dashboard (`/agent`)**
 Approve or decline entry requests, see live tours step by step with **End tour**, read visit history and feedback, create tours, edit cards (point, title, fun fact, icon, colours), print the QR door sign, pause a tour, and toggle the safety rules.
 
 **Not in this version:** Bluetooth direction finding, marketplace, white-labeling, billing, photo ID checks, smart-lock integration (the door code is the one the agent types in).
+
+**Planned:** buyer accounts, so a buyer can look back at tours they have taken or that were shared with them.
 
 ## Try it on your computer
 
@@ -19,7 +21,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. With no accounts connected it runs in **demo mode**: sample data, text codes appear on screen instead of being texted, and the agent passcode is `vour-demo`.
+Open http://localhost:3000. With no accounts connected it runs in **demo mode**: sample data, text codes appear on screen instead of being texted, and the agent passcode is `vour-demo`. **Try the visitor tour** lists every tour you have built, with a preview that skips sign-up. That list exists only in demo mode. It starts with two sample tours: the short original, and a room-by-room tour of a real new-build home (sources in `src/lib/ontarioTour.ts`).
 
 ## Going live
 

@@ -1,7 +1,7 @@
 // Demo data matching the approved prototype. Used when no database is connected,
 // and as the starting tour when Supabase is first set up.
 
-import type { Tour, Visit } from "./types";
+import type { CardReaction, Tour, Visit } from "./types";
 
 export const DEMO_TOUR_ID = "grenoble";
 
@@ -53,6 +53,7 @@ function pastVisit(
   standout: string,
   hasRealtor: boolean,
   wantsFollowUp: boolean,
+  reactions: CardReaction[] = [],
 ): Visit {
   const start = ago(now, hoursAgo);
   const end = ago(now, hoursAgo - 0.5);
@@ -88,12 +89,16 @@ function pastVisit(
       hasRealtor,
       wantsFollowUp,
     },
+    reactions,
   };
 }
 
 export function demoVisits(now = new Date()): Visit[] {
   return [
-    pastVisit(now, "v_demo1", "Sam R.", 20, 5, 5, "The natural light sold me. Is the fireplace original?", false, true),
+    pastVisit(now, "v_demo1", "Sam R.", 20, 5, 5, "The natural light sold me. Is the fireplace original?", false, true, [
+      { cardId: "c3", point: "Living Room", title: "Natural Light", reaction: "love" },
+      { cardId: "c5", point: "Living Room", title: "Gas Fireplace", reaction: "question" },
+    ]),
     pastVisit(now, "v_demo2", "Priya K.", 70, 4, 5, "Loved the cards. Wish I knew the HOA fees.", true, false),
     pastVisit(now, "v_demo3", "Marcus T.", 96, 3, 4, "Smaller backyard than the photos suggested.", false, false),
   ];
