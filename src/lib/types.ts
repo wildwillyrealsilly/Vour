@@ -1,21 +1,11 @@
 // Core data shapes shared by the visitor app, the agent dashboard and the API.
 
-export type IconName =
-  | "chandelier"
-  | "lock"
-  | "sun"
-  | "floor"
-  | "fire"
-  | "stairs"
-  | "stairs-down"
-  | "door"
-  | "sofa"
-  | "dining"
-  | "kitchen"
-  | "bed"
-  | "bath"
-  | "tree"
-  | "star";
+export const ICONS = [
+  "chandelier", "lock", "sun", "floor", "fire", "stairs", "stairs-down", "door", "sofa", "dining", "kitchen", "bed", "bath", "tree", "star",
+  "counter", "cabinet", "oven", "drop", "brush", "beams", "brick", "arch", "book", "waves", "grill", "fence", "phone", "bolt", "leaf",
+  "game", "wine", "key", "pin", "desk", "washer", "car",
+] as const;
+export type IconName = (typeof ICONS)[number];
 
 /** A "Wrapped"-style fact card about one feature of a point (room) in the home. */
 export interface CardStep {

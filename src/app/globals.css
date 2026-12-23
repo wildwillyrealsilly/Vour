@@ -198,3 +198,14 @@ button { font: inherit; }
 }
 textarea.afld { padding: 10px 14px; min-height: 80px; resize: vertical; }
 .afld:focus-visible, .back:focus-visible, .alert-row:focus-visible { outline: 3px solid var(--clay); outline-offset: 2px; }
+
+/* Collapsed colour options in the card editor */
+.colors { border: 1px solid #b9b2a0; border-radius: 14px; }
+.colors > summary {
+  display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 14px;
+  font-weight: 700; font-size: 13px; cursor: pointer; list-style: none;
+}
+.colors > summary::-webkit-details-marker { display: none; }
+.colors > summary:focus-visible { outline: 3px solid var(--clay); outline-offset: 2px; border-radius: 14px; }
+.colors .chevron { font-size: 18px; margin-left: 4px; }
+.colors[open] .chevron { transform: rotate(180deg); }

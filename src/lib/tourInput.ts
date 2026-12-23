@@ -1,10 +1,7 @@
 // Cleans up a tour sent from the editor before it is saved.
 import { THEMES } from "./themes";
-import type { IconName, Tour, TourStep } from "./types";
+import { ICONS, type IconName, type Tour, type TourStep } from "./types";
 
-const ICONS: IconName[] = [
-  "chandelier", "lock", "sun", "floor", "fire", "stairs", "stairs-down", "door", "sofa", "dining", "kitchen", "bed", "bath", "tree", "star",
-];
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
 function str(v: unknown, max: number, fallback = ""): string {

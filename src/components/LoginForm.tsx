@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Wordmark } from "./Logo";
 
@@ -39,6 +40,7 @@ export function LoginForm({ demoHint }: { demoHint: string | null }) {
         {demoHint && <p className="sm" style={{ margin: 0 }}>Demo mode passcode: <b>{demoHint}</b></p>}
         {error && <p role="alert" style={{ color: "#9b1c00", fontWeight: 700, margin: 0 }}>{error}</p>}
         <button className="ob" type="submit" disabled={busy}>{busy ? "CHECKING..." : "LOG IN"}</button>
+        <Link className="ob ghost" href="/">BACK TO HOME PAGE</Link>
       </form>
     </main>
   );

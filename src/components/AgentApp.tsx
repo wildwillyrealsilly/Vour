@@ -6,8 +6,9 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import QRCode from "qrcode";
 import type { CardStep, IconName, MoveStep, Tour, TourStep, Visit } from "@/lib/types";
-import { customRoom, DIRECTIONS, MOVE_ICONS, moveStepFor, ROOMS } from "@/lib/destinations";
+import { customRoom, type Destination, DIRECTIONS, MOVE_ICONS, moveStepFor, ROOMS } from "@/lib/destinations";
 import { applyTheme, getTheme, inkFor, nextCardColors, THEMES, type Theme } from "@/lib/themes";
+import { CARD_LIBRARY, CATEGORIES, POPULAR, searchCards, searchRooms, SOURCES, type Category, type LibraryCard } from "@/lib/cardLibrary";
 import { Icon, ICON_NAMES } from "./Icon";
 import { themeVars } from "./themeStyle";
 import { Wordmark } from "./Logo";
@@ -97,7 +98,7 @@ export function AgentApp({ baseUrl }: { baseUrl: string }) {
 
   async function logout() {
     await fetch("/api/agent/logout", { method: "POST" });
-    window.location.href = "/agent/login";
+    window.location.href = "/";
   }
 
   const pending = visits.filter((v) => v.status === "pending");
@@ -448,6 +449,20 @@ function Swatches({ label, value, onChange }: { label: string; value: string; on
   );
 }
 
+/** Colour pickers, tucked away until the agent wants them. The dots show the current colours. */
+function ColorOptions({ current, children }: { current: string[]; children: React.ReactNode }) {
+  return (
+    <details className="colors">
+      <summary>
+        <span style={{ flex: 1 }}>Change colours</span>
+        {current.map((c, i) => <span key={i} aria-hidden="true" style={{ width: 20, height: 20, borderRadius: 6, background: c, border: "1px solid #b9b2a0" }} />)}
+        <span className="chevron" aria-hidden="true">▾</span>
+      </summary>
+      <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: "4px 14px 14px" }}>{children}</div>
+    </details>
+  );
+}
+
 function StepEditor({ step, onChange, onRemove, onMove, first, last }: {
   step: TourStep; onChange: (s: TourStep) => void; onRemove: () => void; onMove: (d: -1 | 1) => void; first: boolean; last: boolean;
 }) {
@@ -469,7 +484,7 @@ function StepEditor({ step, onChange, onRemove, onMove, first, last }: {
         <>
           {step.type === "card" && (
             <>
-              <label style={{ fontWeight: 700, fontSize: 13 }}>Point (room)<input className="afld" value={step.point} onChange={(e) => onChange({ ...step, point: e.target.value })} /></label>
+              <RoomField value={step.point} onChange={(point) => onChange({ ...step, point })} />
               <label style={{ fontWeight: 700, fontSize: 13 }}>Card title<input className="afld" value={step.title} onChange={(e) => onChange({ ...step, title: e.target.value })} /></label>
               <label style={{ fontWeight: 700, fontSize: 13 }}>Fun fact<textarea className="afld" value={step.body} onChange={(e) => onChange({ ...step, body: e.target.value })} /></label>
               <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
@@ -483,9 +498,11 @@ function StepEditor({ step, onChange, onRemove, onMove, first, last }: {
                   ))}
                 </div>
               </fieldset>
-              <Swatches label="Card colour" value={step.color} onChange={(c) => onChange({ ...step, color: c })} />
-              <Swatches label="Card text colour" value={step.ink} onChange={(c) => onChange({ ...step, ink: c })} />
-              <Swatches label="Background" value={step.bg} onChange={(c) => onChange({ ...step, bg: c })} />
+              <ColorOptions current={[step.color, step.ink, step.bg]}>
+                <Swatches label="Card colour" value={step.color} onChange={(c) => onChange({ ...step, color: c })} />
+                <Swatches label="Card text colour" value={step.ink} onChange={(c) => onChange({ ...step, ink: c })} />
+                <Swatches label="Background" value={step.bg} onChange={(c) => onChange({ ...step, bg: c })} />
+              </ColorOptions>
               <CardPreview step={step} />
             </>
           )}
@@ -494,7 +511,9 @@ function StepEditor({ step, onChange, onRemove, onMove, first, last }: {
             <>
               <label style={{ fontWeight: 700, fontSize: 13 }}>Big line<textarea className="afld" value={step.title} onChange={(e) => onChange({ ...step, title: e.target.value })} /></label>
               <label style={{ fontWeight: 700, fontSize: 13 }}>Second line<textarea className="afld" value={step.subtitle} onChange={(e) => onChange({ ...step, subtitle: e.target.value })} /></label>
-              <Swatches label="Background" value={step.bg} onChange={(c) => onChange({ ...step, bg: c })} />
+              <ColorOptions current={[step.bg]}>
+                <Swatches label="Background" value={step.bg} onChange={(c) => onChange({ ...step, bg: c })} />
+              </ColorOptions>
             </>
           )}
           <button type="button" className="back" onClick={onRemove} style={{ color: "#9b1c00" }}>Remove</button>
@@ -543,7 +562,9 @@ function MoveFields({ step, onChange }: { step: MoveStep; onChange: (s: TourStep
           ))}
         </div>
       </fieldset>
-      <Swatches label="Background" value={step.bg} onChange={(c) => onChange({ ...step, bg: c })} />
+      <ColorOptions current={[step.bg]}>
+        <Swatches label="Background" value={step.bg} onChange={(c) => onChange({ ...step, bg: c })} />
+      </ColorOptions>
       <div style={{ background: step.bg, borderRadius: 14, padding: 16, color: inkFor(step.bg), display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
         <div className="h" style={{ fontSize: 20, textAlign: "center" }}>{step.title}</div>
         <Icon name={step.icon} size={56} />
@@ -553,29 +574,126 @@ function MoveFields({ step, onChange }: { step: MoveStep; onChange: (s: TourStep
   );
 }
 
-function RoomPicker({ onAdd, bg }: { onAdd: (step: MoveStep) => void; bg: string }) {
+/** Which room a highlight card belongs to: pick from the list or type one. */
+function RoomField({ value, onChange }: { value: string; onChange: (room: string) => void }) {
+  const [custom, setCustom] = useState(!ROOMS.some((r) => r.name === value));
+  return (
+    <>
+      <label style={{ fontWeight: 700, fontSize: 13 }}>Room
+        <select className="afld" value={custom ? "__custom" : value}
+          onChange={(e) => {
+            const other = e.target.value === "__custom";
+            setCustom(other);
+            if (!other) onChange(e.target.value);
+          }}>
+          {ROOMS.map((r) => <option key={r.name} value={r.name}>{r.name}</option>)}
+          <option value="__custom">Another room (type it)</option>
+        </select>
+      </label>
+      {custom && (
+        <label style={{ fontWeight: 700, fontSize: 13 }}>Room name
+          <input className="afld" value={value} placeholder="e.g. Sunroom" onChange={(e) => onChange(e.target.value)} />
+        </label>
+      )}
+    </>
+  );
+}
+
+/** The one general room card. The agent chooses which room it is for. */
+function RoomCard({ onAdd, bg }: { onAdd: (room: Destination) => void; bg: string }) {
   const [choice, setChoice] = useState(ROOMS[0].name);
   const [name, setName] = useState("");
   const isCustom = choice === "__custom";
+  const room = isCustom ? customRoom(name) : ROOMS.find((r) => r.name === choice)!;
   return (
-    <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <label htmlFor="room-pick" style={{ fontWeight: 700, fontSize: 14 }}>Go to a room</label>
+    <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+        <span aria-hidden="true" style={{ width: 56, height: 64, borderRadius: 12, background: bg, color: inkFor(bg), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+          <Icon name={room.icon} size={34} />
+        </span>
+        <div>
+          <label htmlFor="room-pick" style={{ fontWeight: 700 }}>Room card</label>
+          <div className="sm">Sends visitors to a room. Highlights you add next go with it.</div>
+        </div>
+      </div>
       <div style={{ display: "flex", gap: 8 }}>
-        <select id="room-pick" className="afld" value={choice} onChange={(e) => setChoice(e.target.value)} style={{ flex: 1 }}>
-          {ROOMS.map((d) => <option key={d.name} value={d.name}>{d.name}</option>)}
+        <select id="room-pick" className="afld" value={choice} onChange={(e) => setChoice(e.target.value)} style={{ flex: 1, minWidth: 0 }}>
+          {ROOMS.map((r) => <option key={r.name} value={r.name}>{r.name}</option>)}
           <option value="__custom">Another room...</option>
         </select>
         <button type="button" className="ob forest" style={{ width: 96, fontSize: 14 }} disabled={isCustom && !name.trim()}
-          onClick={() => {
-            const d = isCustom ? customRoom(name) : ROOMS.find((r) => r.name === choice)!;
-            onAdd({ ...moveStepFor(d, newId()), bg });
-            setName("");
-          }}>ADD</button>
+          onClick={() => { onAdd(room); setName(""); }}>ADD</button>
       </div>
       {isCustom && (
-        <input className="afld" aria-label="Room name" placeholder="Room name, e.g. Office" value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="afld" aria-label="Room name" placeholder="Room name, e.g. Sunroom" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
       )}
     </div>
+  );
+}
+
+type NewCard = Pick<LibraryCard, "label" | "icon" | "body">;
+
+/** Searchable library of highlight cards. */
+function CardLibrary({ room, onAdd, onAddRoom }: { room: string; onAdd: (c: NewCard) => void; onAddRoom: (r: Destination) => void }) {
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<Category | "Popular">("Popular");
+  const theme = useContext(EditingTheme);
+  const q = query.trim();
+  const rooms = q ? searchRooms(q, ROOMS) : [];
+  const cards = q ? searchCards(q)
+    : category === "Popular" ? POPULAR.map((l) => CARD_LIBRARY.find((c) => c.label === l)!)
+    : CARD_LIBRARY.filter((c) => c.category === category);
+  const tile: React.CSSProperties = {
+    border: "1px solid #b9b2a0", borderRadius: 14, background: "#fff", color: "#1b1b1b", cursor: "pointer", padding: 10, minHeight: 64,
+    font: "inherit", textAlign: "left", display: "flex", gap: 10, alignItems: "center", minWidth: 0,
+  };
+  const chip = (icon: IconName, i: number) => {
+    const c = theme.cards[i % theme.cards.length];
+    return (
+      <span aria-hidden="true" style={{ width: 40, height: 48, borderRadius: 8, background: c.color, color: c.ink, border: "1px solid rgba(0,0,0,0.15)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+        <Icon name={icon} size={26} />
+      </span>
+    );
+  };
+  return (
+    <section aria-label="Highlight cards" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <label htmlFor="card-search" style={{ fontWeight: 700, fontSize: 14, marginTop: 6 }}>Highlight cards</label>
+      <p className="sm" style={{ margin: "-6px 0 0" }}>Tap one to add it to <b>{room}</b>. You can change the room and wording after.</p>
+      <input id="card-search" className="afld" type="search" autoComplete="off" placeholder="Search cards, e.g. pool or countertops" value={query} onChange={(e) => setQuery(e.target.value)} />
+      {!q && (
+        <div role="group" aria-label="Card categories" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          {(["Popular", ...CATEGORIES] as const).map((c) => (
+            <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}
+              style={{ minHeight: 40, borderRadius: 999, padding: "0 14px", cursor: "pointer", font: "inherit", fontSize: 13, fontWeight: 700, border: "1px solid var(--brown)", background: category === c ? "var(--forest)" : "transparent", color: category === c ? "var(--cream)" : "var(--brown)" }}>
+              {c}
+            </button>
+          ))}
+        </div>
+      )}
+      {q && <div className="sm" role="status">{cards.length + rooms.length === 0 ? `No cards match "${q}". You can make your own below.` : `${cards.length + rooms.length} found`}</div>}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
+        {rooms.map((r, i) => (
+          <button key={`room-${r.name}`} type="button" onClick={() => onAddRoom(r)} style={tile}>
+            {chip(r.icon, i)}
+            <span style={{ minWidth: 0 }}><b style={{ fontSize: 14 }}>{r.name}</b><span className="sm" style={{ display: "block", fontSize: 12 }}>Room card</span></span>
+          </button>
+        ))}
+        {cards.map((c, i) => (
+          <button key={c.label} type="button" onClick={() => onAdd(c)} style={tile}>
+            {chip(c.icon, rooms.length + i)}
+            <span style={{ minWidth: 0 }}>
+              <b style={{ fontSize: 14 }}>{c.label}</b>
+              {c.stat && <span className="sm" style={{ display: "block", fontSize: 12 }}>{c.stat.text} ({SOURCES[c.stat.source].label})</span>}
+            </span>
+          </button>
+        ))}
+      </div>
+      <button type="button" className="ob ghost" style={{ fontSize: 14 }}
+        onClick={() => onAdd({ label: q ? q.slice(0, 60) : "Your highlight", icon: "star", body: "Take a closer look at this one." })}>
+        {q ? `+ MAKE A "${q.slice(0, 60)}" CARD` : "+ BLANK CARD"}
+      </button>
+      <p className="sm" style={{ margin: 0 }}>Figures are from Zillow&apos;s national research and only you see them. They show what tends to go with a feature, not what it will add to this home.</p>
+    </section>
   );
 }
 
@@ -591,31 +709,25 @@ function CardPreview({ step }: { step: CardStep }) {
   );
 }
 
-const PRESETS: { label: string; icon: IconName; color: string; ink: string; body: string }[] = [
-  { label: "Light fixture", icon: "chandelier", color: "#3B10F0", ink: "#FFFFFF", body: "Look up! Tell visitors what makes this fixture special." },
-  { label: "Smart home", icon: "lock", color: "#EE9A4A", ink: "#FFFFFF", body: "Point out the smart locks, cameras or thermostat." },
-  { label: "Natural light", icon: "sun", color: "#F7C748", ink: "#000000", body: "Take a second and notice all of these big windows." },
-  { label: "Flooring", icon: "floor", color: "#2EF0F0", ink: "#000000", body: "What are the floors made of, and when were they installed?" },
-  { label: "Fireplace", icon: "fire", color: "#F21BEA", ink: "#000000", body: "Gas or wood? Tell visitors how it works." },
-  { label: "Kitchen", icon: "kitchen", color: "#5BD66B", ink: "#000000", body: "Call out the appliances, counters or storage." },
-  { label: "Bedroom", icon: "bed", color: "#2A5BF5", ink: "#FFFFFF", body: "Room size, closet space, or the morning light." },
-  { label: "Bathroom", icon: "bath", color: "#58C9C9", ink: "#000000", body: "Recent updates, finishes, or a feature worth noticing." },
-  { label: "Yard", icon: "tree", color: "#2F4A2B", ink: "#FFFFFF", body: "Lot size, trees, sprinklers, or the view." },
-];
-
 function TourEditor({ tour, onBack, onSave, error }: { tour: Tour; onBack: () => void; onSave: (t: Tour) => Promise<void>; error: React.ReactNode }) {
   const [steps, setSteps] = useState<TourStep[]>(tour.steps);
   const [busy, setBusy] = useState(false);
+  const [added, setAdded] = useState("");
   const lastPoint = [...steps].reverse().find((s) => s.type === "card") as CardStep | undefined;
   const theme = getTheme(tour.themeId);
   const cardCount = steps.filter((s) => s.type === "card").length;
   const moveCount = steps.filter((s) => s.type === "move").length;
   const nextMoveBg = theme.moves[moveCount % theme.moves.length];
-  // The original style keeps each preset's own colour; other styles use their palette.
-  const presetColors = (p: (typeof PRESETS)[number], i: number) =>
-    theme.id === "original" ? { color: p.color, ink: p.ink } : nextCardColors(theme, i);
-
-  const update = (i: number, s: TourStep) => setSteps(steps.map((x, j) => (j === i ? s : x)));
+  const update = (i: number, s: TourStep) => {
+    const old = steps[i];
+    // A card moved to a room that already has cards takes on that room's background.
+    if (s.type === "card" && old.type === "card" && s.point !== old.point) {
+      const { point } = s;
+      const mate = steps.find((x, j) => j !== i && x.type === "card" && x.point === point);
+      if (mate) s = { ...s, bg: mate.bg };
+    }
+    setSteps(steps.map((x, j) => (j === i ? s : x)));
+  };
   const move = (i: number, d: -1 | 1) => {
     const a = steps.slice();
     [a[i], a[i + d]] = [a[i + d], a[i]];
@@ -625,15 +737,23 @@ function TourEditor({ tour, onBack, onSave, error }: { tour: Tour; onBack: () =>
   // like "Upstairs"), otherwise with the last card's room.
   const lastStep = steps[steps.length - 1];
   const sentToRoom = lastStep?.type === "move" && lastStep.destination && !DIRECTIONS.some((d) => d.name === lastStep.destination) ? lastStep : null;
-  const addCard = (p: (typeof PRESETS)[number], i: number) => {
-    const c = theme.id === "original" ? presetColors(p, i) : nextCardColors(theme, cardCount);
-    // A brand-new room gets the next room colour in the style.
-    const roomBg = sentToRoom ? theme.rooms[new Set(steps.filter((s) => s.type === "card").map((s) => (s as CardStep).point)).size % theme.rooms.length] : undefined;
-    setSteps([...steps, {
-      type: "card", id: newId(), point: sentToRoom?.destination ?? lastPoint?.point ?? "Entryway",
-      title: p.label, body: p.body, icon: p.icon, color: c.color, ink: c.ink, bg: roomBg ?? lastPoint?.bg ?? theme.rooms[0],
-    }]);
+  const room = sentToRoom?.destination ?? lastPoint?.point ?? "Entryway";
+  const addStep = (s: TourStep, message: string) => {
+    setSteps([...steps, s]);
+    setAdded(message);
   };
+  const addCard = (p: NewCard) => {
+    const c = nextCardColors(theme, cardCount);
+    // Cards in the same room share a background; a brand-new room gets the next colour in the style.
+    const mate = steps.find((s) => s.type === "card" && s.point === room);
+    const roomCount = new Set(steps.flatMap((s) => (s.type === "card" ? [s.point] : []))).size;
+    addStep({
+      type: "card", id: newId(), point: room, title: p.label, body: p.body, icon: p.icon,
+      color: c.color, ink: c.ink, bg: mate?.bg ?? theme.rooms[roomCount % theme.rooms.length],
+    }, `Added ${p.label} to ${room}.`);
+  };
+  const addRoom = (r: Destination) =>
+    addStep({ ...moveStepFor(r, newId()), bg: nextMoveBg }, `Added the ${r.name} room card. Highlights you add next go there.`);
 
   return (
     <EditingTheme.Provider value={theme}>
@@ -641,20 +761,14 @@ function TourEditor({ tour, onBack, onSave, error }: { tour: Tour; onBack: () =>
       <button className="back" onClick={onBack}>&lt;- Back</button>
       <h1 className="h" style={{ fontSize: 34, lineHeight: 1 }}>Edit cards</h1>
       <p className="sm" style={{ margin: 0 }}>Style: <b>{theme.name}</b>. New cards use its colours.</p>
-      <p className="sm" style={{ margin: 0 }}>Visitors see these in order. Tap one to edit it. Cards with the same point name are grouped as one room.</p>
+      <p className="sm" style={{ margin: 0 }}>Visitors see these in order. Tap one to edit it. Cards in the same room are grouped together.</p>
       {steps.map((s, i) => (
         <StepEditor key={s.id} step={s} first={i === 0} last={i === steps.length - 1}
           onChange={(n) => update(i, n)} onRemove={() => setSteps(steps.filter((_, j) => j !== i))} onMove={(d) => move(i, d)} />
       ))}
-      <div style={{ fontWeight: 700, fontSize: 14, marginTop: 6 }}>Add a card</div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
-        {PRESETS.map((p, i) => (
-          <button key={p.label} type="button" onClick={() => addCard(p, i)}
-            style={{ minHeight: 64, borderRadius: 14, border: 0, background: presetColors(p, i).color, color: presetColors(p, i).ink, fontWeight: 700, fontSize: 13, cursor: "pointer", padding: 6 }}>
-            {p.label}
-          </button>
-        ))}
-      </div>
+      <h2 className="h" style={{ fontSize: 24, marginTop: 10 }}>Add cards</h2>
+      <RoomCard bg={nextMoveBg} onAdd={addRoom} />
+      <CardLibrary room={room} onAdd={addCard} onAddRoom={addRoom} />
       <div style={{ fontWeight: 700, fontSize: 14, marginTop: 6 }}>Add a direction</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
         {DIRECTIONS.map((d) => (
@@ -665,7 +779,6 @@ function TourEditor({ tour, onBack, onSave, error }: { tour: Tour; onBack: () =>
           </button>
         ))}
       </div>
-      <RoomPicker bg={nextMoveBg} onAdd={(m) => setSteps([...steps, m])} />
       <div style={{ display: "flex", gap: 10 }}>
         <button type="button" className="ob ghost" style={{ fontSize: 14 }}
           onClick={() => setSteps([...steps, { type: "prompt", id: newId(), title: "Take a moment and look around.", subtitle: "Could you imagine living here?", bg: theme.prompt }])}>
@@ -673,6 +786,9 @@ function TourEditor({ tour, onBack, onSave, error }: { tour: Tour; onBack: () =>
         </button>
       </div>
       {error}
+      <div role="status" className="sm" style={{ position: "sticky", bottom: 12, zIndex: 2, alignSelf: "center" }}>
+        {added && <span className="pill-dark" style={{ display: "inline-block" }}>{added}</span>}
+      </div>
       <button className="ob forest" disabled={busy} onClick={async () => { setBusy(true); await onSave({ ...tour, steps }); setBusy(false); }}>
         {busy ? "SAVING..." : "SAVE CARDS"}
       </button>
