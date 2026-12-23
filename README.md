@@ -21,7 +21,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. With no accounts connected it runs in **demo mode**: sample data, text codes appear on screen instead of being texted, and the agent passcode is `vour-demo`. **Try the visitor tour** lists every tour you have built, with a preview that skips sign-up. That list exists only in demo mode.
+Open http://localhost:3000. With no accounts connected it runs in **demo mode**: sample data, text codes appear on screen instead of being texted, and the agent passcode is `vour-demo`. **Try the visitor tour** lists every tour you have built, with a preview that skips sign-up. That list exists only in demo mode. It starts with two sample tours: the short original, and a room-by-room tour of a real new-build home (sources in `src/lib/ontarioTour.ts`).
 
 ## Going live
 
