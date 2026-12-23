@@ -24,6 +24,7 @@ interface Saved {
   stepIndex: number;
   feedback: Feedback;
   reactions?: ReactionMap;
+  trail?: number[];
   phoneLast4: string;
 }
 
@@ -32,6 +33,7 @@ const EMPTY_FEEDBACK: Feedback = {
 };
 
 const TOUR_SCREENS: Screen[] = ["step", "rate", "feedback", "questions", "checkout"];
+const WRAP_UP: Screen[] = ["rate", "feedback", "questions", "checkout"];
 const CHECKS = ["All doors closed and locked", "Lights off", "Front door locked behind me"];
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -53,6 +55,8 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
   const [token, setToken] = useState<string | null>(null);
   const [visit, setVisit] = useState<PublicVisit | null>(null);
   const [stepIndex, setStepIndex] = useState(0);
+  /** Steps already visited, so Back retraces the visitor's path even after they skip a section. */
+  const [trail, setTrail] = useState<number[]>([]);
   const [feedback, setFeedback] = useState<Feedback>(EMPTY_FEEDBACK);
   const [reactions, setReactions] = useState<ReactionMap>({});
   const [checks, setChecks] = useState([false, false, false]);
@@ -80,6 +84,7 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
         setStepIndex(s.stepIndex);
         setFeedback({ ...EMPTY_FEEDBACK, ...s.feedback });
         setReactions(s.reactions ?? {});
+        setTrail(s.trail ?? []);
       }
     } catch {}
     loaded.current = true;
@@ -92,9 +97,9 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
       return;
     }
     // Kept after check-out too, so the visitor can come back to their recap.
-    const s: Saved = { visitId, token, screen, stepIndex, feedback, reactions, phoneLast4: visit?.phoneLast4 ?? "" };
+    const s: Saved = { visitId, token, screen, stepIndex, feedback, reactions, trail, phoneLast4: visit?.phoneLast4 ?? "" };
     localStorage.setItem(storageKey, JSON.stringify(s));
-  }, [storageKey, visitId, token, screen, stepIndex, feedback, reactions, visit]);
+  }, [storageKey, visitId, token, screen, stepIndex, feedback, reactions, trail, visit]);
 
   const go = (s: Screen) => {
     setError(null);
@@ -156,6 +161,7 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
     setVisitorType(type);
     if (!preview) return go("info");
     setStepIndex(0);
+    setTrail([]);
     go(tour.steps.length ? "step" : "rate");
   }
 
@@ -214,6 +220,7 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
     try {
       await call(`/api/visits/${visitId}/start`);
       setStepIndex(0);
+      setTrail([]);
       go(tour.steps.length ? "step" : "rate");
     } catch (err) {
       setError((err as Error).message);
@@ -237,11 +244,22 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
   }
 
   function moveTo(index: number) {
+    setTrail([...trail, stepIndex]);
+    showStep(index);
+  }
+
+  function showStep(index: number) {
     setStepIndex(index);
     // Let the agent's live view know where the visitor is.
     sendInOrder(`/api/visits/${visitId}/step`, { index });
-    if (index >= tour.steps.length) go("rate");
-    else window.scrollTo(0, 0);
+    go(index >= tour.steps.length ? "rate" : "step");
+  }
+
+  function goBack() {
+    const i = WRAP_UP.indexOf(screen);
+    if (i > 0) return go(WRAP_UP[i - 1]);
+    setTrail(trail.slice(0, -1));
+    showStep(trail.at(-1) ?? Math.max(0, stepIndex - 1));
   }
 
   function skipSection() {
@@ -283,6 +301,7 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
     setCode("");
     setFeedback(EMPTY_FEEDBACK);
     setReactions({});
+    setTrail([]);
     setChecks([false, false, false]);
     setStepIndex(0);
     go("welcome");
@@ -290,6 +309,13 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
 
   const inTour = TOUR_SCREENS.includes(screen) && help === "closed";
   const recap = buildRecap(tour.steps, reactions);
+  // One progress bar for the whole tour: every step, then the wrap-up screens.
+  const wrapIndex = WRAP_UP.indexOf(screen);
+  const step = tour.steps[stepIndex];
+  const progress = screen === "step" && step ? { at: stepIndex + 1, color: inkFor(step.bg) }
+    : wrapIndex >= 0 ? { at: tour.steps.length + wrapIndex + 1, color: (S.wrap[wrapIndex] ?? S.ground).fg }
+    : null;
+  const backButton = <button type="button" className="btn" style={{ border: 0, minHeight: 44 }} onClick={goBack} disabled={busy}>Back</button>;
   const errBox = error ? <div className="err" role="alert">{error}</div> : null;
 
   return (
@@ -306,6 +332,8 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
           <button className="pill-help" onClick={() => setHelp("open")}>Need help?</button>
         </div>
       )}
+
+      {progress && <Progress {...progress} total={tour.steps.length + WRAP_UP.length} />}
 
       {screen === "welcome" && (
         <section className="screen" style={{ background: S.ground.bg, color: S.ground.fg, paddingTop: 96 }}>
@@ -435,6 +463,7 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
 
       {screen === "step" && tour.steps[stepIndex] && (
         <StepScreen theme={theme} steps={tour.steps} index={stepIndex} reactions={reactions} onReact={react}
+          onBack={stepIndex > 0 ? goBack : undefined}
           onNext={() => moveTo(stepIndex + 1)} onSkip={skipSection} />
       )}
 
@@ -445,6 +474,7 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
           <Stars label="How would you rate this tour?" value={feedback.tourRating} onChange={(n) => setFeedback({ ...feedback, tourRating: n })} />
           <div className="spacer" />
           <button className="btn" onClick={() => go("feedback")} style={solid(S.wrap[0])}>Next</button>
+          {tour.steps.length > 0 && backButton}
         </section>
       )}
 
@@ -462,6 +492,7 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
           <textarea id="f3" className="ta" rows={2} value={feedback.couldBeBetter} onChange={(e) => setFeedback({ ...feedback, couldBeBetter: e.target.value })} />
           <div className="spacer" />
           <button className="btn" onClick={() => go("questions")} style={solid(S.wrap[1])}>Next</button>
+          {backButton}
         </section>
       )}
 
@@ -474,6 +505,7 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
             ink={S.wrap[2]} value={feedback.wantsFollowUp} onChange={(v) => setFeedback({ ...feedback, wantsFollowUp: v })} />
           <div className="spacer" />
           <button className="btn" onClick={() => go("checkout")} style={solid(S.wrap[2])}>Next: check out</button>
+          {backButton}
         </section>
       )}
 
@@ -494,6 +526,7 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
             style={{ background: S.ground.accent, color: inkFor(S.ground.accent), borderColor: "transparent" }}>
             {checks.every(Boolean) ? "I've locked up. Check me out" : "Tap all three to check out"}
           </button>
+          {backButton}
         </section>
       )}
 
@@ -562,13 +595,22 @@ function nextLabel(steps: TourStep[], index: number): string {
 
 const REACTION_BUTTONS: [Reaction, string][] = [["love", "♥ Love it"], ["pass", "Not for me"], ["question", "? Question"]];
 
-function StepScreen({ theme, steps, index, reactions, onReact, onNext, onSkip }: {
+function StepScreen({ theme, steps, index, reactions, onReact, onBack, onNext, onSkip }: {
   theme: Theme; steps: TourStep[]; index: number; reactions: ReactionMap;
-  onReact: (cardId: string, r: Reaction) => void; onNext: () => void; onSkip: () => void;
+  onReact: (cardId: string, r: Reaction) => void; onBack?: () => void; onNext: () => void; onSkip: () => void;
 }) {
   const step = steps[index];
   const ink = inkFor(step.bg);
   const shadow = ink === "#FFFFFF" ? "0 1px 2px rgba(0,0,0,0.25)" : "none";
+
+  const nav = (
+    <div className="stepnav" style={{ textShadow: step.type === "prompt" ? shadow : undefined }}>
+      {onBack ? <button className="linkbtn" onClick={onBack}>&lt;- Back</button> : <span />}
+      {step.type !== "move" && (
+        <button className="linkbtn" onClick={onNext} style={{ textAlign: "right" }}>{nextLabel(steps, index)} -&gt;</button>
+      )}
+    </div>
+  );
 
   if (step.type === "move") {
     return (
@@ -578,6 +620,8 @@ function StepScreen({ theme, steps, index, reactions, onReact, onNext, onSkip }:
         <div className="h" style={{ fontSize: 18, fontWeight: 700 }}>{step.question}</div>
         <button className="btn" onClick={onNext}>Yes</button>
         <button className="btn" onClick={onSkip}>No, I&apos;ll skip this part</button>
+        <div className="spacer" />
+        {nav}
       </section>
     );
   }
@@ -590,9 +634,7 @@ function StepScreen({ theme, steps, index, reactions, onReact, onNext, onSkip }:
           <div className="h" style={{ fontSize: 40, lineHeight: 1, textAlign: "right", textShadow: shadow }}>{step.subtitle}</div>
         )}
         <div className="spacer" />
-        <button className="linkbtn" onClick={onNext} style={{ alignSelf: "flex-end", textShadow: shadow }}>
-          {nextLabel(steps, index)} -&gt;
-        </button>
+        {nav}
       </section>
     );
   }
@@ -608,7 +650,7 @@ function StepScreen({ theme, steps, index, reactions, onReact, onNext, onSkip }:
   const face = { boxShadow: theme.card.shadow ? undefined : "none", border: theme.card.outline ? `1.5px solid ${theme.card.outline}` : undefined };
 
   return (
-    <section className="screen" style={{ background: step.bg, alignItems: "center", gap: 18, paddingLeft: 24, paddingRight: 24 }}>
+    <section className="screen" style={{ background: step.bg, color: ink, alignItems: "center", gap: 18, paddingLeft: 24, paddingRight: 24 }}>
       <h1 className="h" style={{ fontSize: 38, color: ink }}>{step.point}</h1>
       <div className="stack">
         <div style={{ background: back1, transform: `rotate(${-5 * t}deg)${t ? "" : " translate(10px, 10px)"}`, ...face }} />
@@ -634,7 +676,7 @@ function StepScreen({ theme, steps, index, reactions, onReact, onNext, onSkip }:
         })}
       </div>
       <div className="spacer" />
-      <button className="linkbtn" onClick={onNext} style={{ alignSelf: "flex-end", color: ink }}>{nextLabel(steps, index)} -&gt;</button>
+      {nav}
     </section>
   );
 }
@@ -688,7 +730,17 @@ function RecapView({ address, recap, homeRating }: { address: string; recap: Ret
   );
 }
 
-// ---------- Small inputs ----------
+// ---------- Small pieces ----------
+
+function Progress({ at, total, color }: { at: number; total: number; color: string }) {
+  return (
+    <div className="progress" style={{ color }}>
+      <div className="track" role="progressbar" aria-label="Tour progress" aria-valuemin={0} aria-valuemax={total} aria-valuenow={at}>
+        <div style={{ width: `${(at / total) * 100}%` }} />
+      </div>
+    </div>
+  );
+}
 
 function Stars({ label, value, onChange }: { label: string; value: number; onChange: (n: number) => void }) {
   return (

@@ -138,7 +138,20 @@ button { font: inherit; }
 }
 @media (prefers-reduced-motion: reduce) {
   .card-face { animation: none; }
+  .progress .track > div { transition: none; }
 }
+
+/* Whole-tour progress, just below the top bar, and the Back / Next row */
+.progress {
+  position: absolute; top: 60px; left: 28px; right: 28px; height: 16px; z-index: 1;
+  display: flex; align-items: center;
+}
+.progress .track { flex: 1; height: 6px; border-radius: 999px; overflow: hidden; position: relative; }
+.progress .track::before { content: ""; position: absolute; inset: 0; background: currentColor; opacity: 0.25; }
+.progress .track > div { position: relative; height: 100%; border-radius: 999px; background: currentColor; transition: width 250ms; }
+.stepnav { display: flex; justify-content: space-between; align-items: center; gap: 16px; width: 100%; }
+.stepnav .linkbtn { text-shadow: inherit; }
+.stepnav .linkbtn:first-child { white-space: nowrap; }
 
 /* One-tap reactions under a card, and the favorites in the recap */
 .btn.react { flex: 1; width: auto; padding: 0 6px; font-size: 14px; white-space: nowrap; }
