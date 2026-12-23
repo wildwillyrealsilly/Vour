@@ -96,7 +96,14 @@ export function verifyCode(tour: Tour, visit: Visit, code: string, now = new Dat
   return { ok: true, visit: afterVerified(tour, verified, now) };
 }
 
-export function approve(tour: Tour, visit: Visit, now = new Date(), note = "Approved, door code sent"): Visit {
+/** Visitors who let themselves in with a code also lock up. Without a code, that's up to whoever opened the home. */
+export function usesDoorCode(tour: Tour): boolean {
+  return tour.doorCode.trim() !== "";
+}
+
+export function approve(
+  tour: Tour, visit: Visit, now = new Date(), note = usesDoorCode(tour) ? "Approved, door code sent" : "Approved",
+): Visit {
   if (visit.status !== "pending") return visit;
   const ends = new Date(now.getTime() + tour.windowMinutes * 60_000);
   return log(
@@ -161,11 +168,11 @@ export function requestHelp(visit: Visit, now = new Date()): Visit {
   return log({ ...visit, helpRequestedAt: now.toISOString() }, "Tapped Need help", now);
 }
 
-export function checkOut(visit: Visit, feedback: Feedback, now = new Date()): Visit {
+export function checkOut(tour: Tour, visit: Visit, feedback: Feedback, now = new Date()): Visit {
   if (visit.status !== "touring" && visit.status !== "approved") return visit;
   return log(
     { ...visit, status: "checked_out", endedAt: now.toISOString(), feedback: sanitizeFeedback(feedback) },
-    "Checked out, confirmed doors and lights",
+    usesDoorCode(tour) ? "Checked out, confirmed doors and lights" : "Checked out",
     now,
   );
 }
@@ -257,6 +264,8 @@ export function publicTour(tour: Tour) {
     themeId: tour.themeId ?? "original",
     requirePhoneVerification: tour.rules.requirePhoneVerification,
     requirePhotoId: tour.rules.requirePhotoId,
+    // Whether there is a code, never the code itself.
+    usesDoorCode: usesDoorCode(tour),
     steps: tour.steps,
   };
 }

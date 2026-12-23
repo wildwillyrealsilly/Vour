@@ -28,7 +28,7 @@ describe("reactions", () => {
   it("only accepts them during a visit", () => {
     const waiting = pending();
     expect(setReactions(tour, waiting, { c3: "love" })).toBe(waiting);
-    const done = checkOut(touring(), sanitizeFeedback({}), later(5));
+    const done = checkOut(tour, touring(), sanitizeFeedback({}), later(5));
     expect(setReactions(tour, done, { c3: "love" })).toBe(done);
   });
 });

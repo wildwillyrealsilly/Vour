@@ -33,6 +33,7 @@ const EMPTY_FEEDBACK: Feedback = {
 };
 
 const TOUR_SCREENS: Screen[] = ["step", "rate", "questions", "checkout"];
+/** The lock-up checklist ("checkout") is only for visitors who were given a door code. */
 const WRAP_UP: Screen[] = ["rate", "questions", "checkout"];
 const CHECKS = ["All doors closed and locked", "Lights off", "Front door locked behind me"];
 
@@ -67,6 +68,7 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
   const queue = useRef<Promise<void>>(Promise.resolve());
 
   const firstName = tour.agentName.split(" ")[0];
+  const wrapUp = tour.usesDoorCode ? WRAP_UP : WRAP_UP.filter((s) => s !== "checkout");
   const theme = getTheme(tour.themeId);
   const S = theme.screens;
   const solid = (ink: { bg: string; fg: string }) => ({ background: ink.fg, color: ink.bg, borderColor: ink.fg });
@@ -257,8 +259,8 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
   }
 
   function goBack() {
-    const i = WRAP_UP.indexOf(screen);
-    if (i > 0) return go(WRAP_UP[i - 1]);
+    const i = wrapUp.indexOf(screen);
+    if (i > 0) return go(wrapUp[i - 1]);
     setTrail(trail.slice(0, -1));
     showStep(trail.at(-1) ?? Math.max(0, stepIndex - 1));
   }
@@ -311,7 +313,7 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
   const inTour = TOUR_SCREENS.includes(screen) && help === "closed";
   const recap = buildRecap(tour.steps, reactions);
   // One progress bar for the whole tour: every step, then the wrap-up screens.
-  const wrapIndex = WRAP_UP.indexOf(screen);
+  const wrapIndex = wrapUp.indexOf(screen);
   const step = tour.steps[stepIndex];
   const progress = screen === "step" && step ? { at: stepIndex + 1, color: inkFor(step.bg) }
     : wrapIndex >= 0 ? { at: tour.steps.length + wrapIndex + 1, color: (screen === "checkout" ? S.ground : S.wrap[wrapIndex]).fg }
@@ -334,7 +336,7 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
         </div>
       )}
 
-      {progress && <Progress {...progress} total={tour.steps.length + WRAP_UP.length} />}
+      {progress && <Progress {...progress} total={tour.steps.length + wrapUp.length} />}
 
       {screen === "welcome" && (
         <section className="screen" style={{ background: S.ground.bg, color: S.ground.fg, paddingTop: 96 }}>
@@ -363,7 +365,7 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
         <form className="screen" onSubmit={submitInfo} style={{ background: S.form.bg, color: S.form.fg, paddingTop: 72 }}>
           <h1 className="h" style={{ fontSize: 52, lineHeight: 0.95 }}>One last thing...</h1>
           <p className="small" style={{ fontSize: 14, margin: 0 }}>
-            Since this is an unattended tour, we verify every visitor before the door code is sent.
+            Since this is an unattended tour, we verify every visitor before {tour.usesDoorCode ? "the door code is sent" : "the tour starts"}.
           </p>
           <label className="lbl" htmlFor="name">Full name</label>
           <input id="name" className="fld" autoComplete="name" required placeholder="Full name" style={{ marginTop: -8 }}
@@ -445,10 +447,14 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
       {screen === "unlock" && (
         <section className="screen" style={{ background: S.unlock.bg, color: S.unlock.fg, paddingTop: 80, gap: 16 }}>
           <h1 className="h" style={{ fontSize: 52, lineHeight: 0.95 }}>You&apos;re in.</h1>
-          <p className="body" style={{ fontSize: 16 }}>{firstName} approved your visit. Use this code on the front-door keypad.</p>
+          <p className="body" style={{ fontSize: 16 }}>{firstName} approved your visit.{tour.usesDoorCode && " Use this code on the front-door keypad."}</p>
           <div style={{ background: S.ground.fg, color: S.ground.bg, borderRadius: Math.min(24, theme.card.radius + 4), padding: 22, textAlign: "center" }}>
-            <div className="lbl" style={{ opacity: 0.8 }}>DOOR CODE</div>
-            <div className="h" style={{ fontSize: 60, letterSpacing: "0.12em" }}>{visit?.doorCode ?? "----"}</div>
+            {tour.usesDoorCode && (
+              <>
+                <div className="lbl" style={{ opacity: 0.8 }}>DOOR CODE</div>
+                <div className="h" style={{ fontSize: 60, letterSpacing: "0.12em" }}>{visit?.doorCode ?? "----"}</div>
+              </>
+            )}
             <div style={{ fontSize: 13 }}>Your tour window ends at {fmtTime(visit?.windowEndsAt ?? null)}</div>
           </div>
           <p className="body" style={{ fontSize: 14 }}>
@@ -494,7 +500,10 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
           <YesNo question={visitorType === "buyer" ? `Want ${firstName} to follow up about this home?` : `Want ${firstName} to follow up with you about your client?`}
             ink={S.wrap[1]} value={feedback.wantsFollowUp} onChange={(v) => setFeedback({ ...feedback, wantsFollowUp: v })} />
           <div className="spacer" />
-          <button className="btn" onClick={() => go("checkout")} style={solid(S.wrap[1])}>Next: check out</button>
+          {errBox}
+          {tour.usesDoorCode
+            ? <button className="btn" onClick={() => go("checkout")} style={solid(S.wrap[1])}>Next: check out</button>
+            : <button className="btn" onClick={finish} disabled={busy} style={solid(S.wrap[1])}>{busy ? "Finishing..." : "Finish and check out"}</button>}
           {backButton}
         </section>
       )}
@@ -535,7 +544,7 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
         <section className="screen" style={{ background: S.ground.bg, color: S.ground.fg, paddingTop: 96 }}>
           <h1 className="h h1">This tour has ended.</h1>
           <p className="body" style={{ fontSize: 16 }}>
-            Your tour window is over. If you&apos;re still inside, please make sure the doors are closed and locked on your way out.
+            Your tour window is over. If you&apos;re still inside, please {tour.usesDoorCode ? "make sure the doors are closed and locked on your way out" : "head out now"}.
           </p>
           <div className="spacer" />
           <button className="btn" onClick={restart}>Back to start</button>

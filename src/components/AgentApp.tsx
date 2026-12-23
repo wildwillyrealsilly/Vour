@@ -415,7 +415,7 @@ function TourDetail({ tour, baseUrl, visitCount, onBack, onEdit, onSave, error }
         onSubmit={async (e) => { e.preventDefault(); if (await onSave({ ...tour, ...settings })) { setSaved(true); setTimeout(() => setSaved(false), 2000); } }}>
         <label htmlFor="dc" style={{ fontWeight: 700, fontSize: 14 }}>Door or lockbox code</label>
         <input id="dc" className="afld" value={settings.doorCode} onChange={(e) => setSettings({ ...settings, doorCode: e.target.value })} />
-        <span className="sm">Only shown to visitors you approve, during their window. Change it on the lock between showings when you can.</span>
+        <span className="sm">Only shown to visitors you approve, during their window. Change it on the lock between showings when you can. Leave it blank if visitors won&apos;t need one, and they won&apos;t be asked to lock up.</span>
         <label htmlFor="wm" style={{ fontWeight: 700, fontSize: 14 }}>Tour window (minutes)</label>
         <input id="wm" className="afld" type="number" min={10} max={240} value={settings.windowMinutes}
           onChange={(e) => setSettings({ ...settings, windowMinutes: Number(e.target.value) })} />
@@ -827,6 +827,7 @@ function CreateTour({ agentName, agentPhone, brokerage, onBack, onCreate, error 
       <input id="addr" className="afld" required placeholder="Street, city" value={address} onChange={(e) => setAddress(e.target.value)} />
       <label htmlFor="code" style={{ fontWeight: 700, fontSize: 14 }}>Door or lockbox code</label>
       <input id="code" className="afld" value={doorCode} onChange={(e) => setDoorCode(e.target.value)} />
+      <span className="sm">Leave it blank if visitors won&apos;t need one, and they won&apos;t be asked to lock up.</span>
       <div style={{ fontWeight: 700, fontSize: 14, marginTop: 6 }}>Choose a style</div>
       <p className="sm" style={{ margin: "-6px 0 0" }}>Sets the colours, fonts and card shape visitors see. Pick one that suits the home. You can change it later.</p>
       <StylePicker value={themeId} onPick={setThemeId} />

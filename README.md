@@ -5,7 +5,7 @@
 ## What's in this first version
 
 **Visitor (scans the QR sign at the door, no app to install)**
-Welcome → name, email and mobile → texted 6-digit code → wait for the agent's approval → door code with a time window → room cards, "head upstairs" and "imagine living here" prompts, with one-tap reactions on each card (Love it / Not for me / Question) → home and tour ratings with an optional comment → realtor / follow-up questions → "Before you go" lock-up checklist → check out → a "Your tour, wrapped" recap to share or save. A **Need help?** button is always on screen during the tour (asks the agent to get in touch, calls them, or dials 911).
+Welcome → name, email and mobile → texted 6-digit code → wait for the agent's approval → door code with a time window → room cards, "head upstairs" and "imagine living here" prompts, with one-tap reactions on each card (Love it / Not for me / Question) → home and tour ratings with an optional comment → realtor / follow-up questions → "Before you go" lock-up checklist (only if the tour has a door code) → check out → a "Your tour, wrapped" recap to share or save. A **Need help?** button is always on screen during the tour (asks the agent to get in touch, calls them, or dials 911).
 
 **Agent dashboard (`/agent`)**
 Approve or decline entry requests, see live tours step by step with **End tour**, read visit history and feedback, create tours, edit cards (point, title, fun fact, icon, colours), print the QR door sign, pause a tour, and toggle the safety rules.

@@ -13,6 +13,7 @@ import {
   setReactions,
   setStep,
   startTour,
+  usesDoorCode,
   verifyCode,
 } from "@/lib/visits";
 
@@ -86,11 +87,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string; ac
     }
     case "checkout": {
       const ready = setReactions(tour, visit, body.reactions);
-      const next = checkOut(ready, sanitizeFeedback(body.feedback));
+      const next = checkOut(tour, ready, sanitizeFeedback(body.feedback));
       if (next === ready) return fail("This tour has already ended.");
       await store.saveVisit(next);
       if (tour.rules.alertOnStartAndCheckout) {
-        await sendSms(tour.agentPhone, `Vour: ${visit.name} checked out of ${tour.address} and confirmed lock-up.`);
+        await sendSms(tour.agentPhone, `Vour: ${visit.name} checked out of ${tour.address}${usesDoorCode(tour) ? " and confirmed lock-up" : ""}.`);
       }
       return json({ visit: publicVisit(tour, next) });
     }

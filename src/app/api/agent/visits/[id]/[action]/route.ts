@@ -3,7 +3,7 @@ import { requireAgent } from "@/lib/agentApi";
 import { fail, json } from "@/lib/http";
 import { sendSms } from "@/lib/sms";
 import { getStore, loadVisit } from "@/lib/store";
-import { approve, decline, endByAgent } from "@/lib/visits";
+import { approve, decline, endByAgent, usesDoorCode } from "@/lib/visits";
 
 export async function POST(_req: Request, ctx: { params: Promise<{ id: string; action: string }> }) {
   const denied = await requireAgent();
@@ -19,7 +19,7 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string; a
   if (action === "approve") {
     next = approve(tour, visit);
     if (next !== visit) {
-      await sendSms(visit.phone, `Vour: ${tour.agentName} approved your visit to ${tour.address}. Open the tour page to get your door code.`);
+      await sendSms(visit.phone, `Vour: ${tour.agentName} approved your visit to ${tour.address}. Open the tour page to ${usesDoorCode(tour) ? "get your door code" : "start"}.`);
     }
   } else if (action === "decline") {
     next = decline(visit);
@@ -29,7 +29,7 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string; a
   } else if (action === "end") {
     next = endByAgent(visit);
     if (next !== visit) {
-      await sendSms(visit.phone, `Vour: ${tour.agentName} has ended your tour of ${tour.address}. Please check out and lock the door behind you.`);
+      await sendSms(visit.phone, `Vour: ${tour.agentName} has ended your tour of ${tour.address}. Please head out${usesDoorCode(tour) ? " and lock the door behind you" : ""}.`);
     }
   } else {
     return fail("Unknown action.", 404);
