@@ -18,7 +18,7 @@ export default function Home() {
           <div className="demo-note">Demo mode: sample data, nothing is texted, and it resets when the server restarts.</div>
         )}
         <div className="spacer" />
-        <Link className="btn" href={`/t/${DEMO_TOUR_ID}`} style={{ background: "#000", color: "var(--cream)", borderColor: "#000" }}>
+        <Link className="btn" href={isDemoMode() ? "/tours" : `/t/${DEMO_TOUR_ID}`} style={{ background: "#000", color: "var(--cream)", borderColor: "#000" }}>
           Try the visitor tour
         </Link>
         <Link className="btn" href="/agent">Agent dashboard</Link>

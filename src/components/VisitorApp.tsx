@@ -3,6 +3,7 @@
 // The visitor's side of Vour: everything a buyer or realtor sees on their phone,
 // from the welcome screen at the door to checking out.
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Feedback, TourStep } from "@/lib/types";
 import type { PublicTour, PublicVisit } from "@/lib/visits";
@@ -36,7 +37,8 @@ function fmtTime(iso: string | null): string {
   return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-export function VisitorApp({ tour, demo }: { tour: PublicTour; demo: boolean }) {
+/** With `preview`, nothing is saved or sent: it only shows what the tour looks like. */
+export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; demo: boolean; preview?: boolean }) {
   const storageKey = `vour:${tour.id}`;
   const [screen, setScreen] = useState<Screen>("welcome");
   const [visitorType, setVisitorType] = useState<"buyer" | "realtor">("buyer");
@@ -61,6 +63,7 @@ export function VisitorApp({ tour, demo }: { tour: PublicTour; demo: boolean }) 
 
   // ---- Remember progress so a refresh or a locked phone doesn't lose the tour ----
   useEffect(() => {
+    if (preview) return;
     try {
       const raw = localStorage.getItem(storageKey);
       if (raw) {
@@ -73,7 +76,7 @@ export function VisitorApp({ tour, demo }: { tour: PublicTour; demo: boolean }) 
       }
     } catch {}
     loaded.current = true;
-  }, [storageKey]);
+  }, [storageKey, preview]);
 
   useEffect(() => {
     if (!loaded.current) return;
@@ -93,6 +96,7 @@ export function VisitorApp({ tour, demo }: { tour: PublicTour; demo: boolean }) 
 
   const call = useCallback(
     async (path: string, body?: unknown, method = "POST") => {
+      if (preview) return {};
       const res = await fetch(path, {
         method,
         headers: { "Content-Type": "application/json", ...(token ? { "x-visit-token": token } : {}) },
@@ -103,7 +107,7 @@ export function VisitorApp({ tour, demo }: { tour: PublicTour; demo: boolean }) 
       if (!res.ok) throw new Error(data.error || "Something went wrong. Please try again.");
       return data;
     },
-    [token],
+    [token, preview],
   );
 
   const routeByStatus = useCallback((v: PublicVisit, current: Screen) => {
@@ -139,6 +143,13 @@ export function VisitorApp({ tour, demo }: { tour: PublicTour; demo: boolean }) 
   }, [visitId, token, screen, storageKey, routeByStatus]);
 
   // ---- Actions ----
+  function identify(type: "buyer" | "realtor") {
+    setVisitorType(type);
+    if (!preview) return go("info");
+    setStepIndex(0);
+    go(tour.steps.length ? "step" : "rate");
+  }
+
   async function submitInfo(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -255,7 +266,13 @@ export function VisitorApp({ tour, demo }: { tour: PublicTour; demo: boolean }) 
 
   return (
     <main className="phone" style={themeVars(theme)}>
-      {inTour && (
+      {preview && (
+        <div className="tourbar">
+          <Link className="pill-help" href="/tours" style={{ textDecoration: "none", display: "flex", alignItems: "center" }}>&lt;- All tours</Link>
+          <div className="pill-dark">Preview</div>
+        </div>
+      )}
+      {inTour && !preview && (
         <div className="tourbar">
           <div className="pill-dark">{visit?.windowEndsAt ? `Tour window ends ${fmtTime(visit.windowEndsAt)}` : tour.address}</div>
           <button className="pill-help" onClick={() => setHelp("open")}>Need help?</button>
@@ -266,14 +283,14 @@ export function VisitorApp({ tour, demo }: { tour: PublicTour; demo: boolean }) 
         <section className="screen" style={{ background: S.ground.bg, color: S.ground.fg, paddingTop: 96 }}>
           <div className="h" style={{ fontSize: 22, fontWeight: 700 }}>Welcome to</div>
           <h1 className="h h1-xl">{tour.address}</h1>
-          {!tour.active ? (
+          {!tour.active && !preview ? (
             <p className="body">Self-guided tours of this home are paused right now. Please contact {tour.agentName}.</p>
           ) : (
             <>
               <div className="h" style={{ fontSize: 20, color: S.ground.accent, marginTop: 18 }}>Identify yourself, Earthling</div>
               <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 4 }}>
-                <button className="btn" onClick={() => { setVisitorType("buyer"); go("info"); }}>I&apos;m a potential buyer</button>
-                <button className="btn" onClick={() => { setVisitorType("realtor"); go("info"); }}>I&apos;m a realtor</button>
+                <button className="btn" onClick={() => identify("buyer")}>I&apos;m a potential buyer</button>
+                <button className="btn" onClick={() => identify("realtor")}>I&apos;m a realtor</button>
               </div>
             </>
           )}

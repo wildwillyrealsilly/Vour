@@ -12,6 +12,8 @@ Approve or decline entry requests, see live tours step by step with **End tour**
 
 **Not in this version:** Bluetooth direction finding, marketplace, white-labeling, billing, photo ID checks, smart-lock integration (the door code is the one the agent types in).
 
+**Planned:** buyer accounts, so a buyer can look back at tours they have taken or that were shared with them.
+
 ## Try it on your computer
 
 ```bash
@@ -19,7 +21,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. With no accounts connected it runs in **demo mode**: sample data, text codes appear on screen instead of being texted, and the agent passcode is `vour-demo`.
+Open http://localhost:3000. With no accounts connected it runs in **demo mode**: sample data, text codes appear on screen instead of being texted, and the agent passcode is `vour-demo`. **Try the visitor tour** lists every tour you have built, with a preview that skips sign-up. That list exists only in demo mode.
 
 ## Going live
 
