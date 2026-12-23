@@ -140,6 +140,14 @@ button { font: inherit; }
   .card-face { animation: none; }
 }
 
+/* One-tap reactions under a card, and the favorites in the recap */
+.btn.react { flex: 1; width: auto; padding: 0 6px; font-size: 14px; white-space: nowrap; }
+.recap-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.recap-grid li {
+  border-radius: var(--card-radius); padding: 16px 12px; min-height: 130px; text-align: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+}
+
 /* Bottom sheet (Need help) */
 .sheet-backdrop {
   position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 10;

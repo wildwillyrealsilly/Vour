@@ -97,6 +97,17 @@ export interface Feedback {
   wantsFollowUp: boolean | null;
 }
 
+export const REACTIONS = ["love", "pass", "question"] as const;
+export type Reaction = (typeof REACTIONS)[number];
+
+/** A one-tap reaction. Keeps the card's title and room so it still reads well if the tour is edited later. */
+export interface CardReaction {
+  cardId: string;
+  point: string;
+  title: string;
+  reaction: Reaction;
+}
+
 export interface Visit {
   id: string;
   tourId: string;
@@ -119,4 +130,6 @@ export interface Visit {
   helpRequestedAt: string | null;
   events: VisitEvent[];
   feedback: Feedback | null;
+  /** Missing on visits from before reactions existed. */
+  reactions?: CardReaction[];
 }

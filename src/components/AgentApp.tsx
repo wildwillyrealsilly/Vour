@@ -5,7 +5,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import QRCode from "qrcode";
-import type { CardStep, IconName, MoveStep, Tour, TourStep, Visit } from "@/lib/types";
+import type { CardStep, IconName, MoveStep, Reaction, Tour, TourStep, Visit } from "@/lib/types";
 import { customRoom, type Destination, DIRECTIONS, MOVE_ICONS, moveStepFor, ROOMS } from "@/lib/destinations";
 import { applyTheme, getTheme, inkFor, nextCardColors, THEMES, type Theme } from "@/lib/themes";
 import { CARD_LIBRARY, CATEGORIES, POPULAR, searchCards, searchRooms, SOURCES, type Category, type LibraryCard } from "@/lib/cardLibrary";
@@ -273,6 +273,8 @@ function Missing({ onBack }: { onBack: () => void }) {
   );
 }
 
+const REACTION_LABELS: [Reaction, string][] = [["love", "Loved"], ["question", "Had questions about"], ["pass", "Not for them"]];
+
 function VisitCard({ v, address }: { v: AgentVisit; address?: string }) {
   const f = v.feedback;
   const tag =
@@ -291,6 +293,14 @@ function VisitCard({ v, address }: { v: AgentVisit; address?: string }) {
         <span className="tag" style={{ background: tag[1] }}>{tag[0]}</span>
       </div>
       {f?.standout && <div style={{ fontSize: 14, fontStyle: "italic" }}>&ldquo;{f.standout}&rdquo;</div>}
+      {REACTION_LABELS.map(([kind, label]) => {
+        const cards = (v.reactions ?? []).filter((r) => r.reaction === kind);
+        return cards.length > 0 && (
+          <div key={kind} style={{ fontSize: 14 }}>
+            <b>{label}:</b> {cards.map((r) => `${r.title} (${r.point})`).join(", ")}
+          </div>
+        );
+      })}
       {f && (f.sellerQuestions || f.couldBeBetter) && (
         <button className="back" onClick={() => setOpen(!open)} style={{ fontSize: 13, minHeight: 32 }}>{open ? "Hide details" : "More feedback"}</button>
       )}

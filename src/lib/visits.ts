@@ -2,7 +2,7 @@
 // Kept free of storage and network so they are easy to test.
 
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import type { Feedback, Tour, Visit, VisitorType } from "./types";
+import { REACTIONS, type CardReaction, type Feedback, type Reaction, type Tour, type Visit, type VisitorType } from "./types";
 
 export const MAX_CODE_ATTEMPTS = 5;
 
@@ -141,6 +141,22 @@ export function setStep(tour: Tour, visit: Visit, index: number, now = new Date(
   return changedRoom ? log(next, `Moved to ${cur.point}`, now) : next;
 }
 
+/**
+ * Replaces the visitor's card reactions with the full set their phone sent (card id -> reaction).
+ * Sending the whole set each time means a lost request is fixed by the next one.
+ */
+export function setReactions(tour: Tour, visit: Visit, raw: unknown): Visit {
+  if (visit.status !== "touring" && visit.status !== "approved") return visit;
+  if (!raw || typeof raw !== "object") return visit;
+  const sent = new Map(Object.entries(raw));
+  const reactions = tour.steps.flatMap((s): CardReaction[] => {
+    if (s.type !== "card") return [];
+    const reaction = sent.get(s.id) as Reaction;
+    return REACTIONS.includes(reaction) ? [{ cardId: s.id, point: s.point, title: s.title, reaction }] : [];
+  });
+  return { ...visit, reactions };
+}
+
 export function requestHelp(visit: Visit, now = new Date()): Visit {
   return log({ ...visit, helpRequestedAt: now.toISOString() }, "Tapped Need help", now);
 }
@@ -222,6 +238,8 @@ export function publicVisit(tour: Tour, visit: Visit, now = new Date()) {
     windowEndsAt: visit.windowEndsAt,
     stepIndex: visit.stepIndex,
     doorCode: canSeeDoorCode(visit, now) ? tour.doorCode : null,
+    // Same rule as the door code: lets a visitor inside call if a help request can't get through.
+    agentPhone: canSeeDoorCode(visit, now) ? tour.agentPhone || null : null,
   };
 }
 

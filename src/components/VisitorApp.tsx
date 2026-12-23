@@ -5,7 +5,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Feedback, TourStep } from "@/lib/types";
+import type { Feedback, Reaction, TourStep } from "@/lib/types";
+import { buildRecap, recapText, type ReactionMap } from "@/lib/recap";
 import type { PublicTour, PublicVisit } from "@/lib/visits";
 import { getTheme, inkFor, type Theme } from "@/lib/themes";
 import { Icon } from "./Icon";
@@ -22,6 +23,7 @@ interface Saved {
   screen: Screen;
   stepIndex: number;
   feedback: Feedback;
+  reactions?: ReactionMap;
   phoneLast4: string;
 }
 
@@ -31,6 +33,8 @@ const EMPTY_FEEDBACK: Feedback = {
 
 const TOUR_SCREENS: Screen[] = ["step", "rate", "feedback", "questions", "checkout"];
 const CHECKS = ["All doors closed and locked", "Lights off", "Front door locked behind me"];
+
+const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 function fmtTime(iso: string | null): string {
   if (!iso) return "";
@@ -50,11 +54,13 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
   const [visit, setVisit] = useState<PublicVisit | null>(null);
   const [stepIndex, setStepIndex] = useState(0);
   const [feedback, setFeedback] = useState<Feedback>(EMPTY_FEEDBACK);
+  const [reactions, setReactions] = useState<ReactionMap>({});
   const [checks, setChecks] = useState([false, false, false]);
-  const [help, setHelp] = useState<"closed" | "open" | "sent">("closed");
+  const [help, setHelp] = useState<"closed" | "open" | "sending" | "texted" | "notTexted" | "failed">("closed");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const loaded = useRef(false);
+  const queue = useRef<Promise<void>>(Promise.resolve());
 
   const firstName = tour.agentName.split(" ")[0];
   const theme = getTheme(tour.themeId);
@@ -73,6 +79,7 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
         setScreen(s.screen);
         setStepIndex(s.stepIndex);
         setFeedback({ ...EMPTY_FEEDBACK, ...s.feedback });
+        setReactions(s.reactions ?? {});
       }
     } catch {}
     loaded.current = true;
@@ -80,13 +87,14 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
 
   useEffect(() => {
     if (!loaded.current) return;
-    if (!visitId || !token || screen === "done") {
-      if (screen === "done" || !visitId) localStorage.removeItem(storageKey);
+    if (!visitId || !token) {
+      if (!visitId) localStorage.removeItem(storageKey);
       return;
     }
-    const s: Saved = { visitId, token, screen, stepIndex, feedback, phoneLast4: visit?.phoneLast4 ?? "" };
+    // Kept after check-out too, so the visitor can come back to their recap.
+    const s: Saved = { visitId, token, screen, stepIndex, feedback, reactions, phoneLast4: visit?.phoneLast4 ?? "" };
     localStorage.setItem(storageKey, JSON.stringify(s));
-  }, [storageKey, visitId, token, screen, stepIndex, feedback, visit]);
+  }, [storageKey, visitId, token, screen, stepIndex, feedback, reactions, visit]);
 
   const go = (s: Screen) => {
     setError(null);
@@ -95,10 +103,11 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
   };
 
   const call = useCallback(
-    async (path: string, body?: unknown, method = "POST") => {
+    async (path: string, body?: unknown, signal?: AbortSignal) => {
       if (preview) return {};
       const res = await fetch(path, {
-        method,
+        method: "POST",
+        signal,
         headers: { "Content-Type": "application/json", ...(token ? { "x-visit-token": token } : {}) },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
@@ -213,10 +222,24 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
     }
   }
 
+  // Each of these saves the whole visit, so send them one at a time or a quick
+  // tap on "Next" could overwrite the reaction just before it. Not critical if one fails.
+  function sendInOrder(path: string, body: unknown) {
+    queue.current = queue.current.then(() => call(path, body)).then(() => {}, () => {});
+  }
+
+  function react(cardId: string, reaction: Reaction) {
+    const next = { ...reactions };
+    if (next[cardId] === reaction) delete next[cardId];
+    else next[cardId] = reaction;
+    setReactions(next);
+    sendInOrder(`/api/visits/${visitId}/react`, { reactions: next });
+  }
+
   function moveTo(index: number) {
     setStepIndex(index);
-    // Let the agent's live view know where the visitor is. Not critical if it fails.
-    call(`/api/visits/${visitId}/step`, { index }).catch(() => {});
+    // Let the agent's live view know where the visitor is.
+    sendInOrder(`/api/visits/${visitId}/step`, { index });
     if (index >= tour.steps.length) go("rate");
     else window.scrollTo(0, 0);
   }
@@ -227,11 +250,13 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
   }
 
   async function askForHelp() {
+    setHelp("sending");
     try {
-      await call(`/api/visits/${visitId}/help`);
-      setHelp("sent");
+      await Promise.race([queue.current, wait(1000)]);
+      const data = await call(`/api/visits/${visitId}/help`, undefined, AbortSignal.timeout(15000));
+      setHelp(data.texted ? "texted" : "notTexted");
     } catch {
-      setHelp("sent");
+      setHelp("failed");
     }
   }
 
@@ -239,7 +264,8 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
     setBusy(true);
     setError(null);
     try {
-      await call(`/api/visits/${visitId}/checkout`, { feedback });
+      await Promise.race([queue.current, wait(3000)]);
+      await call(`/api/visits/${visitId}/checkout`, { feedback, reactions });
       go("done");
     } catch (err) {
       setError((err as Error).message);
@@ -256,12 +282,14 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
     setForm({ name: "", email: "", phone: "" });
     setCode("");
     setFeedback(EMPTY_FEEDBACK);
+    setReactions({});
     setChecks([false, false, false]);
     setStepIndex(0);
     go("welcome");
   }
 
   const inTour = TOUR_SCREENS.includes(screen) && help === "closed";
+  const recap = buildRecap(tour.steps, reactions);
   const errBox = error ? <div className="err" role="alert">{error}</div> : null;
 
   return (
@@ -406,7 +434,8 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
       )}
 
       {screen === "step" && tour.steps[stepIndex] && (
-        <StepScreen theme={theme} steps={tour.steps} index={stepIndex} onNext={() => moveTo(stepIndex + 1)} onSkip={skipSection} />
+        <StepScreen theme={theme} steps={tour.steps} index={stepIndex} reactions={reactions} onReact={react}
+          onNext={() => moveTo(stepIndex + 1)} onSkip={skipSection} />
       )}
 
       {screen === "rate" && (
@@ -425,6 +454,9 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
           <label className="lbl" htmlFor="f1">What about this home stood out the most?</label>
           <textarea id="f1" className="ta" rows={3} value={feedback.standout} onChange={(e) => setFeedback({ ...feedback, standout: e.target.value })} />
           <label className="lbl" htmlFor="f2">What questions would you ask the seller?</label>
+          {recap.questions.length > 0 && (
+            <p className="small" style={{ margin: 0 }}>You marked a question on: {recap.questions.map((c) => c.title).join(", ")}</p>
+          )}
           <textarea id="f2" className="ta" rows={3} value={feedback.sellerQuestions} onChange={(e) => setFeedback({ ...feedback, sellerQuestions: e.target.value })} />
           <label className="lbl" htmlFor="f3">What would have made today better?</label>
           <textarea id="f3" className="ta" rows={2} value={feedback.couldBeBetter} onChange={(e) => setFeedback({ ...feedback, couldBeBetter: e.target.value })} />
@@ -468,10 +500,10 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
       {screen === "done" && (
         <section className="screen" style={{ background: S.finale.bg, color: S.finale.fg, paddingTop: 110, gap: 18 }}>
           <h1 className="h" style={{ fontSize: 52, lineHeight: 0.95 }}>Thanks for touring!</h1>
-          <p className="body" style={{ fontSize: 16 }}>{firstName} knows you&apos;ve checked out, and has your ratings and notes.</p>
-          <p className="body" style={{ fontSize: 16 }}>Your tour access is now closed. Have a great rest of your day.</p>
+          <p className="body" style={{ fontSize: 16 }}>{firstName} knows you&apos;ve checked out, and has your ratings and notes. Your tour access is now closed.</p>
+          <RecapView address={tour.address} recap={recap} homeRating={feedback.homeRating} />
           <div className="spacer" />
-          <button className="btn" onClick={restart}>Start over</button>
+          <button className="btn" onClick={restart}>Start a new tour</button>
           <Wordmark size={34} color={S.finale.accent} />
         </section>
       )}
@@ -491,17 +523,19 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
         <div className="sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="help-title">
           <div className="sheet">
             <h2 id="help-title" className="h" style={{ fontSize: 28 }}>Need help?</h2>
-            {help === "open" ? (
-              <>
-                <p className="body" style={{ fontSize: 14 }}>{firstName} can see you&apos;re on a tour. Pick what fits.</p>
-                <button className="btn" onClick={askForHelp} style={{ background: "var(--forest)", color: "#fff", borderColor: "var(--forest)" }}>
-                  Ask {firstName} to contact me
-                </button>
-                <a className="btn" href="tel:911" style={{ background: "#C93512", color: "#fff", borderColor: "#C93512" }}>Call 911</a>
-              </>
-            ) : (
-              <p className="body" style={{ fontSize: 15 }}>We&apos;ve texted {firstName} your number. They&apos;ll reach out shortly.</p>
+            <p className="body" role="status" style={{ fontSize: 15 }}>
+              {help === "texted" ? <>We&apos;ve texted {firstName} your number.</>
+                : help === "notTexted" ? <>Your request is on {firstName}&apos;s dashboard, but <b>we couldn&apos;t text them</b>, so they may not see it right away.</>
+                : help === "failed" ? <><b>Your request may not have gone through.</b> Check your signal and try again{visit?.agentPhone ? ", or call" : ""}.</>
+                : <>{firstName} can see you&apos;re on a tour. Pick what fits.</>}
+            </p>
+            {help !== "texted" && help !== "notTexted" && (
+              <button className="btn" onClick={askForHelp} disabled={help === "sending"} style={{ background: "var(--forest)", color: "#fff", borderColor: "var(--forest)" }}>
+                {help === "sending" ? "Sending..." : help === "failed" ? "Try again" : `Ask ${firstName} to contact me`}
+              </button>
             )}
+            {visit?.agentPhone && <a className="btn" href={`tel:${visit.agentPhone}`}>Call {firstName}</a>}
+            <a className="btn" href="tel:911" style={{ background: "#C93512", color: "#fff", borderColor: "#C93512" }}>Call 911</a>
             <button className="btn" onClick={() => setHelp("closed")}>Back to tour</button>
           </div>
         </div>
@@ -526,7 +560,12 @@ function nextLabel(steps: TourStep[], index: number): string {
   return "Next";
 }
 
-function StepScreen({ theme, steps, index, onNext, onSkip }: { theme: Theme; steps: TourStep[]; index: number; onNext: () => void; onSkip: () => void }) {
+const REACTION_BUTTONS: [Reaction, string][] = [["love", "♥ Love it"], ["pass", "Not for me"], ["question", "? Question"]];
+
+function StepScreen({ theme, steps, index, reactions, onReact, onNext, onSkip }: {
+  theme: Theme; steps: TourStep[]; index: number; reactions: ReactionMap;
+  onReact: (cardId: string, r: Reaction) => void; onNext: () => void; onSkip: () => void;
+}) {
   const step = steps[index];
   const ink = inkFor(step.bg);
   const shadow = ink === "#FFFFFF" ? "0 1px 2px rgba(0,0,0,0.25)" : "none";
@@ -583,12 +622,71 @@ function StepScreen({ theme, steps, index, onNext, onSkip }: { theme: Theme; ste
         </div>
       </div>
       <div style={{ fontSize: 13, fontWeight: 700, color: ink }}>Card {n} of {roomCards.length}</div>
+      <div role="group" aria-label={`What do you think of ${step.title}?`} style={{ display: "flex", gap: 8, width: "100%" }}>
+        {REACTION_BUTTONS.map(([kind, label]) => {
+          const on = reactions[step.id] === kind;
+          return (
+            <button key={kind} className="btn react" aria-pressed={on} onClick={() => onReact(step.id, kind)}
+              style={{ background: on ? ink : "transparent", color: on ? step.bg : ink, borderColor: ink }}>
+              {label}
+            </button>
+          );
+        })}
+      </div>
       <div className="spacer" />
       <button className="linkbtn" onClick={onNext} style={{ alignSelf: "flex-end", color: ink }}>{nextLabel(steps, index)} -&gt;</button>
     </section>
   );
 }
 
+// ---------- "Your tour, wrapped" ----------
+
+function RecapView({ address, recap, homeRating }: { address: string; recap: ReturnType<typeof buildRecap>; homeRating: number }) {
+  const [note, setNote] = useState("");
+  const { loved, questions, topRoom, total } = recap;
+  if (!loved.length && !questions.length && !homeRating) return null;
+
+  async function share() {
+    const text = recapText(address, recap, homeRating);
+    setNote("");
+    try {
+      if (navigator.share) return await navigator.share({ title: `My tour of ${address}`, text });
+      await navigator.clipboard.writeText(text);
+      setNote("Copied. Paste it anywhere to save it.");
+    } catch (err) {
+      // Closing the share menu isn't an error.
+      if ((err as Error).name !== "AbortError") setNote("Couldn't share from this browser. Try a screenshot instead.");
+    }
+  }
+
+  return (
+    <section aria-labelledby="recap-title" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <h2 id="recap-title" className="h" style={{ fontSize: 30, lineHeight: 1 }}>Your tour, wrapped</h2>
+      <p className="body" style={{ fontSize: 16 }}>
+        {address}
+        {homeRating > 0 && <><br />You gave this home <b>{homeRating} out of 5</b>.</>}
+        {loved.length > 0 && <><br />You loved <b>{loved.length} of {total}</b> features.</>}
+        {topRoom && <><br />Your favorite spot: <b>{topRoom}</b>.</>}
+      </p>
+      {loved.length > 0 && (
+        <ul className="recap-grid">
+          {loved.map((c) => (
+            <li key={c.id} style={{ background: c.color, color: c.ink }}>
+              <Icon name={c.icon} size={44} color={c.ink} />
+              <b className="h" style={{ fontSize: 17, lineHeight: 1.05 }}>{c.title}</b>
+              <span style={{ fontSize: 13 }}>{c.point}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {questions.length > 0 && (
+        <p className="body"><b>You had questions about:</b> {questions.map((c) => c.title).join(", ")}</p>
+      )}
+      <button className="btn" onClick={share}>Share or save my recap</button>
+      <p className="small" role="status" style={{ margin: 0 }}>{note}</p>
+    </section>
+  );
+}
 
 // ---------- Small inputs ----------
 
