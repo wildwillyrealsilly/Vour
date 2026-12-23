@@ -15,7 +15,7 @@ import { themeVars } from "./themeStyle";
 
 type Screen =
   | "welcome" | "info" | "code" | "waiting" | "declined" | "unlock"
-  | "step" | "rate" | "feedback" | "questions" | "checkout" | "done" | "ended";
+  | "step" | "rate" | "questions" | "checkout" | "done" | "ended";
 
 interface Saved {
   visitId: string;
@@ -32,8 +32,8 @@ const EMPTY_FEEDBACK: Feedback = {
   homeRating: 0, tourRating: 0, standout: "", sellerQuestions: "", couldBeBetter: "", hasRealtor: null, wantsFollowUp: null,
 };
 
-const TOUR_SCREENS: Screen[] = ["step", "rate", "feedback", "questions", "checkout"];
-const WRAP_UP: Screen[] = ["rate", "feedback", "questions", "checkout"];
+const TOUR_SCREENS: Screen[] = ["step", "rate", "questions", "checkout"];
+const WRAP_UP: Screen[] = ["rate", "questions", "checkout"];
 const CHECKS = ["All doors closed and locked", "Lights off", "Front door locked behind me"];
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -80,7 +80,8 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
         const s = JSON.parse(raw) as Saved;
         setVisitId(s.visitId);
         setToken(s.token);
-        setScreen(s.screen);
+        // "feedback" was a separate screen before it was folded into the ratings.
+        setScreen((s.screen as string) === "feedback" ? "rate" : s.screen);
         setStepIndex(s.stepIndex);
         setFeedback({ ...EMPTY_FEEDBACK, ...s.feedback });
         setReactions(s.reactions ?? {});
@@ -313,7 +314,7 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
   const wrapIndex = WRAP_UP.indexOf(screen);
   const step = tour.steps[stepIndex];
   const progress = screen === "step" && step ? { at: stepIndex + 1, color: inkFor(step.bg) }
-    : wrapIndex >= 0 ? { at: tour.steps.length + wrapIndex + 1, color: (S.wrap[wrapIndex] ?? S.ground).fg }
+    : wrapIndex >= 0 ? { at: tour.steps.length + wrapIndex + 1, color: (screen === "checkout" ? S.ground : S.wrap[wrapIndex]).fg }
     : null;
   const backButton = <button type="button" className="btn" style={{ border: 0, minHeight: 44 }} onClick={goBack} disabled={busy}>Back</button>;
   const errBox = error ? <div className="err" role="alert">{error}</div> : null;
@@ -472,39 +473,28 @@ export function VisitorApp({ tour, demo, preview = false }: { tour: PublicTour; 
           <h1 className="h h1">Tell Vour about your experience</h1>
           <Stars label="How would you rate this home?" value={feedback.homeRating} onChange={(n) => setFeedback({ ...feedback, homeRating: n })} />
           <Stars label="How would you rate this tour?" value={feedback.tourRating} onChange={(n) => setFeedback({ ...feedback, tourRating: n })} />
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 10 }}>
+            <label className="h" htmlFor="comments" style={{ fontSize: 20, fontWeight: 700 }}>Any questions or comments for {firstName}? (optional)</label>
+            {recap.questions.length > 0 && (
+              <p className="small" style={{ margin: 0 }}>You marked a question on: {recap.questions.map((c) => c.title).join(", ")}</p>
+            )}
+            <textarea id="comments" className="ta" rows={3} maxLength={2000} value={feedback.sellerQuestions} onChange={(e) => setFeedback({ ...feedback, sellerQuestions: e.target.value })} />
+          </div>
           <div className="spacer" />
-          <button className="btn" onClick={() => go("feedback")} style={solid(S.wrap[0])}>Next</button>
+          <button className="btn" onClick={() => go("questions")} style={solid(S.wrap[0])}>Next</button>
           {tour.steps.length > 0 && backButton}
         </section>
       )}
 
-      {screen === "feedback" && (
-        <section className="screen" style={{ background: S.wrap[1].bg, color: S.wrap[1].fg, gap: 10 }}>
-          <h1 className="h" style={{ fontSize: 40, lineHeight: 0.95, marginBottom: 8 }}>A few quick thoughts</h1>
-          <label className="lbl" htmlFor="f1">What about this home stood out the most?</label>
-          <textarea id="f1" className="ta" rows={3} value={feedback.standout} onChange={(e) => setFeedback({ ...feedback, standout: e.target.value })} />
-          <label className="lbl" htmlFor="f2">What questions would you ask the seller?</label>
-          {recap.questions.length > 0 && (
-            <p className="small" style={{ margin: 0 }}>You marked a question on: {recap.questions.map((c) => c.title).join(", ")}</p>
-          )}
-          <textarea id="f2" className="ta" rows={3} value={feedback.sellerQuestions} onChange={(e) => setFeedback({ ...feedback, sellerQuestions: e.target.value })} />
-          <label className="lbl" htmlFor="f3">What would have made today better?</label>
-          <textarea id="f3" className="ta" rows={2} value={feedback.couldBeBetter} onChange={(e) => setFeedback({ ...feedback, couldBeBetter: e.target.value })} />
-          <div className="spacer" />
-          <button className="btn" onClick={() => go("questions")} style={solid(S.wrap[1])}>Next</button>
-          {backButton}
-        </section>
-      )}
-
       {screen === "questions" && (
-        <section className="screen" style={{ background: S.wrap[2].bg, color: S.wrap[2].fg, paddingTop: 96, gap: 12 }}>
+        <section className="screen" style={{ background: S.wrap[1].bg, color: S.wrap[1].fg, paddingTop: 96, gap: 12 }}>
           {visitorType === "buyer" && (
-            <YesNo question="Do you currently have a realtor?" ink={S.wrap[2]} value={feedback.hasRealtor} onChange={(v) => setFeedback({ ...feedback, hasRealtor: v })} />
+            <YesNo question="Do you currently have a realtor?" ink={S.wrap[1]} value={feedback.hasRealtor} onChange={(v) => setFeedback({ ...feedback, hasRealtor: v })} />
           )}
           <YesNo question={visitorType === "buyer" ? `Want ${firstName} to follow up about this home?` : `Want ${firstName} to follow up with you about your client?`}
-            ink={S.wrap[2]} value={feedback.wantsFollowUp} onChange={(v) => setFeedback({ ...feedback, wantsFollowUp: v })} />
+            ink={S.wrap[1]} value={feedback.wantsFollowUp} onChange={(v) => setFeedback({ ...feedback, wantsFollowUp: v })} />
           <div className="spacer" />
-          <button className="btn" onClick={() => go("checkout")} style={solid(S.wrap[2])}>Next: check out</button>
+          <button className="btn" onClick={() => go("checkout")} style={solid(S.wrap[1])}>Next: check out</button>
           {backButton}
         </section>
       )}

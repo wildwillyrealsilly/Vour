@@ -301,12 +301,12 @@ function VisitCard({ v, address }: { v: AgentVisit; address?: string }) {
           </div>
         );
       })}
-      {f && (f.sellerQuestions || f.couldBeBetter) && (
-        <button className="back" onClick={() => setOpen(!open)} style={{ fontSize: 13, minHeight: 32 }}>{open ? "Hide details" : "More feedback"}</button>
+      {f?.sellerQuestions && <div style={{ fontSize: 14 }}><b>Questions or comments:</b> {f.sellerQuestions}</div>}
+      {f && (
+        <button className="back" onClick={() => setOpen(!open)} style={{ fontSize: 13, minHeight: 32 }}>{open ? "Hide details" : "More details"}</button>
       )}
       {open && f && (
         <div style={{ fontSize: 14, display: "flex", flexDirection: "column", gap: 6 }}>
-          {f.sellerQuestions && <div><b>Questions for the seller:</b> {f.sellerQuestions}</div>}
           {f.couldBeBetter && <div><b>Could be better:</b> {f.couldBeBetter}</div>}
           <div className="sm">{v.phone}{v.email ? ` · ${v.email}` : ""}</div>
         </div>

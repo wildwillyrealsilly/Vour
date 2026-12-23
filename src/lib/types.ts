@@ -90,8 +90,10 @@ export interface VisitEvent {
 export interface Feedback {
   homeRating: number; // 0-5
   tourRating: number; // 0-5
-  standout: string;
+  /** The visitor's one comment box: questions or comments for the agent. */
   sellerQuestions: string;
+  /** No longer asked. Kept so older visits still show their answers. */
+  standout: string;
   couldBeBetter: string;
   hasRealtor: boolean | null;
   wantsFollowUp: boolean | null;
